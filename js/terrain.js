@@ -13,6 +13,10 @@ const tX = x => (x - L.bx0) * CFG.TPM;
 const tY = y => (L.by1 - y) * CFG.TPM;
 
 const C_WATER = 0, C_CORAL = 1, C_REEF = 2, C_DRY = 3, C_VEG = 4, C_OCEAN = 5;
+/* probeLocal renvoie la numérotation K_* de level.js (K_SAND = 3 = fond de
+   lagon sableux) : à traduire en C_* pour la couleur, sinon le lagon entier
+   serait peint couleur sable (C_DRY).                                    */
+const K2C = [C_WATER, C_CORAL, C_REEF, C_WATER, C_DRY, C_VEG, C_OCEAN];
 
 function mkCanvas(w, h) {
   const c = document.createElement("canvas"); c.width = w; c.height = h;
@@ -52,10 +56,10 @@ function bakeTile(tx, ty) {
       const x = L.bx0 + (gi + 0.5) / TPM;
       const id = hid(i, j);
 
-      /* --- sondage : monde -> local -> probeLocal --- */
+      /* --- sondage : monde -> local -> probeLocal, K_* -> C_* --- */
       const l = L.toLocal(x, y);
       const r = probeLocal(l.w, l.s);
-      const d = r.d, k = r.k;
+      const d = r.d, k = K2C[r.k];
       dep[id] = d; cls[id] = k;
 
       /* --- couleur --- */

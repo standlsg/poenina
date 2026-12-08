@@ -181,16 +181,16 @@ function drawMinimap(x, y, w, h) {
 /* -------------------------------- HUD ---------------------------------- */
 function drawHUD(t) {
   const pad = 6, lw = 104;
-  panel(pad, pad, lw, 16);
-  txt("NIVEAU " + L.n + " / " + CFG.MAXLEVEL, pad + 6, pad + 12, 9, UI.ink);
-  drawSunGauge(pad, pad + 20, lw);
-
-  const slot = W - (pad + lw + 8) - 84;            // place libre entre les deux flancs
-  const mw = clamp(slot, 110, 250);
-  const mx = clamp(W / 2 - mw / 2, pad + lw + 8, W - 80 - mw);
-  drawMinimap(mx, pad, mw, 36);
+  // minimap carrée, en haut à gauche
+  drawMinimap(pad, pad, 96, 96);
   const rem = Math.round(Math.hypot(L.anch.x - B.x, L.anch.y - B.y));
-  txt("MOUILLAGE À " + rem + " M", mx + mw / 2, pad + 50, 8, UI.ink, "center");
+  txt("MOUILLAGE À " + rem + " M", pad + 48, pad + 96 + 11, 8, UI.ink, "center");
+
+  // niveau + avancement du jour : en haut au centre (pas de total de niveaux)
+  const cx0 = W / 2 - lw / 2;
+  panel(cx0, pad, lw, 16);
+  txt("NIVEAU " + L.n, W / 2, pad + 12, 9, UI.ink, "center");
+  drawSunGauge(cx0, pad + 20, lw);
 
   drawWindRose(W - 42, 50, 26);
 
@@ -228,7 +228,12 @@ function drawHUD(t) {
   const col = B.clearance < CFG.SCRAPE ? "rgb(248,110,98)" : B.clearance < 1.6 ? "rgb(248,200,104)" : "rgb(126,224,180)";
   txt((B.clearance > 8 ? "> 8.0" : B.clearance.toFixed(1)) + " M", dx + 6, by + 32, 15, col);
   bar(dx + 6, by + 38, dw - 12, 7, cl, col, B.clearance < CFG.SCRAPE);
-  txt("tirant d'eau 1.15 m", dx + 6, by + 50, 6, UI.dim);
+  if (B.inAnch)
+    txt(B.anchored ? KB.anchor + " pour remonter l'ancre"
+      : "maintenez " + KB.anchor + " pour jeter l'ancre",
+      dx + 6, by + 50, 6, UI.gold);
+  else
+    txt("tirant d'eau 1.15 m", dx + 6, by + 50, 6, UI.dim);
 
   /* --- état de la coque : trois chances --- */
   const hxp = dx + dw + 8, hwp = 64;
@@ -273,7 +278,8 @@ function drawHUD(t) {
   const rz = mxp + 37 + (mwp - 46) * 0.88;
   ctx.strokeStyle = "rgba(255,120,100,0.9)"; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(rz, by + 33); ctx.lineTo(rz, by + 42); ctx.stroke();
-  txt(B.oil <= 0 ? "plus d'huile !" : B.temp > 0.88 ? "surchauffe !" : "E pour couper",
+  txt(B.oil <= 0 ? "plus d'huile !" : B.temp > 0.88 ? "surchauffe !"
+    : !B.engineOn ? "E pour allumer le moteur" : "E pour couper",
     mxp + 6, by + 50, 6, (B.oil <= 0 || B.temp > 0.88) ? UI.warn : UI.dim);
 
   /* --- courant --- */

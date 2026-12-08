@@ -18,8 +18,11 @@ function installStubs() {
     c.getContext = () => new Proxy({}, {
       get(t, k) {
         if (k === "canvas") return c;
-        if (k === "createImageData" || k === "getImageData")
+        if (k === "createImageData")
           return (w, h) => ({ data: new Uint8ClampedArray(Math.max(1, w * h * 4)), width: w, height: h });
+        if (k === "getImageData")
+          return (w, h) => c._img || { data: new Uint8ClampedArray(Math.max(1, w * h * 4)), width: w, height: h };
+        if (k === "putImageData") return (img) => { c._img = img; };
         if (k === "measureText") return () => ({ width: 8 });
         return () => { };
       },
@@ -41,7 +44,8 @@ function load(files) {
   const code = files.map(f => fs.readFileSync(path.join(ROOT, "js", f), "utf8")).join("\n;\n");
   vm.runInThisContext(code, { filename: "poenina-" + files.join("+") + ".js" });
   return vm.runInThisContext(
-    "({ L, World, probe, probeLocal, currentAt, buildLevel, pathExists, reefGap })");
+    "({ L, World, probe, probeLocal, currentAt, buildLevel, pathExists, reefGap," +
+    "   bakeTile: (typeof bakeTile !== 'undefined' ? bakeTile : null) })");
 }
 
 module.exports = { load, ROOT };
