@@ -317,7 +317,7 @@ function frame(now) {
 
     const running = B.engineOn && B.engineDead === 0 && B.starting <= 0;
     Snd.setEngine(running ? 0.55 + 0.45 * Math.abs(B.thr) : 0, running ? clamp(Math.abs(B.thr), 0, 1) : 0);
-    Snd.setSurf(clamp(1.25 - (L.reefX(B.y) - B.x) / 55, 0.15, 1.25));
+    Snd.setSurf(clamp(1.25 - L.reefGap(B.x, B.y) / 55, 0.15, 1.25));
     Snd.intensity = (B.engineDead > 0) ? 0.5 : (L.n >= 3 ? 2 : 1);
 
     // vapeur au capot moteur quand ça cuit vraiment

@@ -190,35 +190,45 @@ function drawSparkles(t) {
 
 
 /* ------------------------------ écume ---------------------------------- */
-function foamLine(xf, t, amp, freq, spd, width, alpha) {
-  const y0 = cam.y - H / CFG.K * 0.6, y1 = cam.y + H / CFG.K * 0.6;
+/* Plage de s visible à l'écran, en coordonnées LOCALES du chenal */
+function visibleS(margin) {
+  const cs = [L.toLocal(wX(0), wY(0)), L.toLocal(wX(W), wY(0)),
+    L.toLocal(wX(0), wY(H)), L.toLocal(wX(W), wY(H))];
+  let s0 = Infinity, s1 = -Infinity;
+  for (const c of cs) { s0 = Math.min(s0, c.s); s1 = Math.max(s1, c.s); }
+  return [s0 - (margin || 6), s1 + (margin || 6)];
+}
+/* Ligne d'écume le long du chenal : wf(s) -> w local ; projetée en monde. */
+function foamLine(wf, t, amp, freq, spd, width, alpha) {
+  const [s0, s1] = visibleS(8);
   ctx.strokeStyle = rgba(P.foam, alpha); ctx.lineWidth = width;
   ctx.lineCap = "round"; ctx.beginPath();
-  for (let y = y0; y <= y1; y += 3) {
-    const x = xf(y) + amp * Math.sin(y * freq + t * spd) + amp * 0.5 * Math.sin(y * freq * 2.7 - t * spd * 0.7);
-    const px = sX(x), py = sY(y);
-    y === y0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+  for (let s = s0; s <= s1; s += 3) {
+    const w = wf(s) + amp * Math.sin(s * freq + t * spd) + amp * 0.5 * Math.sin(s * freq * 2.7 - t * spd * 0.7);
+    const p = L.toWorld(w, s);
+    const px = sX(p.x), py = sY(p.y);
+    s === s0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
   }
   ctx.stroke(); ctx.lineCap = "butt";
 }
 function drawShoreFoam(t) {
-  foamLine(y => L.shoreX(y) + 1.0, t, 1.3, 0.16, 1.7, 2.2, 0.75);
-  foamLine(y => L.shoreX(y) + 3.2, t, 1.8, 0.11, 1.1, 1.2, 0.3);
+  foamLine(s => L.shore(s) + 1.0, t, 1.3, 0.16, 1.7, 2.2, 0.75);
+  foamLine(s => L.shore(s) + 3.2, t, 1.8, 0.11, 1.1, 1.2, 0.3);
 }
 function drawReefFoam(t) {
   // tempête : la barrière encaisse la houle — bourrelet épais, paquets de
   // mer plus gros et plus fréquents, embruns qui volent vers le lagon.
   if (L.storm) {
-    foamLine(y => L.reefX(y) - 5.0, t, 3.2, 0.15, 3.0, 8.5, 0.62);
-    foamLine(y => L.reefX(y) - 2.0, t, 2.6, 0.24, 3.8, 3.6, 0.95);
-    const y0 = cam.y - H / CFG.K * 0.6, y1 = cam.y + H / CFG.K * 0.6;
-    for (let y = Math.floor(y0 / 6) * 6; y <= y1; y += 6) {
-      const ph = Math.sin(y * 0.31 + t * 2.6) * Math.sin(y * 0.11 - t * 1.3);
+    foamLine(s => L.reef(s) - 5.0, t, 3.2, 0.15, 3.0, 8.5, 0.62);
+    foamLine(s => L.reef(s) - 2.0, t, 2.6, 0.24, 3.8, 3.6, 0.95);
+    const [s0, s1] = visibleS(8);
+    for (let s = Math.floor(s0 / 6) * 6; s <= s1; s += 6) {
+      const ph = Math.sin(s * 0.31 + t * 2.6) * Math.sin(s * 0.11 - t * 1.3);
       if (ph < 0.15) continue;
       // paquets de mer : écume blanche projetée au-dessus du bourrelet
-      const x = L.reefX(y) - 2 - ph * 4;
+      const p = L.toWorld(L.reef(s) - 2 - ph * 4, s);
       ctx.fillStyle = rgba(P.foam, ph * 0.9);
-      ctx.beginPath(); ctx.ellipse(sX(x), sY(y), 11 * ph, 4.2 * ph, 0, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(sX(p.x), sY(p.y), 11 * ph, 4.2 * ph, 0, 0, TAU); ctx.fill();
       // embruns : traînées d'écume arrachées par le vent, vers l'intérieur
       if (ph > 0.62) {
         const wx = -Math.cos(L.windFrom), wy = -Math.sin(L.windFrom);
@@ -226,28 +236,28 @@ function drawReefFoam(t) {
         ctx.strokeStyle = rgba(P.foam, (ph - 0.62) * 1.2);
         ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.moveTo(sX(x), sY(y));
-        ctx.lineTo(sX(x + wx * len), sY(y + wy * len));
+        ctx.moveTo(sX(p.x), sY(p.y));
+        ctx.lineTo(sX(p.x + wx * len), sY(p.y + wy * len));
         ctx.stroke();
       }
     }
     return;
   }
   // le récif brise : bourrelet épais + paquets de mer
-  foamLine(y => L.reefX(y) - 3.5, t, 1.6, 0.13, 2.1, 5.5, 0.45);
-  foamLine(y => L.reefX(y) - 2.0, t, 2.1, 0.21, 2.6, 2.4, 0.9);
-  const y0 = cam.y - H / CFG.K * 0.6, y1 = cam.y + H / CFG.K * 0.6;
-  for (let y = Math.floor(y0 / 9) * 9; y <= y1; y += 9) {
-    const ph = Math.sin(y * 0.31 + t * 1.9);
+  foamLine(s => L.reef(s) - 3.5, t, 1.6, 0.13, 2.1, 5.5, 0.45);
+  foamLine(s => L.reef(s) - 2.0, t, 2.1, 0.21, 2.6, 2.4, 0.9);
+  const [s0, s1] = visibleS(8);
+  for (let s = Math.floor(s0 / 9) * 9; s <= s1; s += 9) {
+    const ph = Math.sin(s * 0.31 + t * 1.9);
     if (ph < 0.55) continue;
-    const x = L.reefX(y) - 1 - ph * 3;
+    const p = L.toWorld(L.reef(s) - 1 - ph * 3, s);
     ctx.fillStyle = rgba(P.foam, (ph - 0.55) * 1.6);
-    ctx.beginPath(); ctx.ellipse(sX(x), sY(y), 9 * ph, 3.4 * ph, 0, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(sX(p.x), sY(p.y), 9 * ph, 3.4 * ph, 0, 0, TAU); ctx.fill();
   }
   // houle du large
   ctx.strokeStyle = rgba(mixRGB(P.foam, P.ocean, 0.4), 0.4); ctx.lineWidth = 1;
   for (let k = 0; k < 4; k++)
-    foamLine(y => L.reefX(y) + 10 + k * 8, t, 2.4, 0.06, 0.8 + k * 0.1, 1, 0.22);
+    foamLine(s => L.reef(s) + 10 + k * 8, t, 2.4, 0.06, 0.8 + k * 0.1, 1, 0.22);
 }
 function drawCoralFoam(t) {
   for (const p of L.pat) {

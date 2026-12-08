@@ -47,35 +47,15 @@ function bakeTile(tx, ty) {
   for (let j = 0; j < H2; j++) {
     const gj = clamp(gy0 - 1 + j, 0, th - 1);
     const y = L.by1 - (gj + 0.5) / TPM;
-    const shore = L.shoreX(y), reef = L.reefX(y);
-    const shapes = shapesAt(y);
     for (let i = 0; i < W2; i++) {
       const gi = clamp(gx0 - 1 + i, 0, tw - 1);
       const x = L.bx0 + (gi + 0.5) / TPM;
       const id = hid(i, j);
 
-      /* --- sondage en ligne (copie de probe(), sans allocation) --- */
-      const base = L.baseDepth(x, y);
-      let d = base, k = C_WATER;
-      const ds = (x - shore) * 0.105;
-      if (ds < d) { d = ds; k = ds < 0 ? C_DRY : C_WATER; }
-      if (x < shore - 16) { d = ds; k = C_VEG; }
-      const rd = reef - x;
-      if (rd < 26) {
-        if (rd <= -8) { d = 40; k = C_OCEAN; }
-        else {
-          const dr = rd >= 0 ? 0.22 + Math.pow(rd / 26, 0.85) * (base - 0.22) : 0.22 + (-rd) * 0.03;
-          if (dr < d) { d = dr; k = dr < 2.6 ? C_REEF : C_WATER; }
-        }
-      }
-      if (shapes && k !== C_OCEAN) for (let s = 0; s < shapes.length; s++) {
-        const p = shapes[s], dx = x - p.x, dy = y - p.y, q = dx * dx + dy * dy;
-        if (q >= p.rout2) continue;
-        const rr = shapeR(p, dx, dy);
-        if (q >= rr * rr) continue;
-        const dp = p.peak + (base - p.peak) * smoothstep(Math.pow(Math.sqrt(q) / rr, p.sand ? 1.4 : 1.5));
-        if (dp < d) { d = dp; k = p.sand ? C_WATER : C_CORAL; }
-      }
+      /* --- sondage : monde -> local -> probeLocal --- */
+      const l = L.toLocal(x, y);
+      const r = probeLocal(l.w, l.s);
+      const d = r.d, k = r.k;
       dep[id] = d; cls[id] = k;
 
       /* --- couleur --- */

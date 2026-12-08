@@ -12,6 +12,7 @@ const World = {
   MAX_TILES: 16,               // cache LRU autour de la caméra
   tiles: new Map(),            // "tx,ty" -> { water, land, shade }
   islands: [],                 // îles nommées (carte papier, missions, lore)
+  ISLAND_R: 900,               // rayon de l'île principale (les 7 niveaux y vivent)
 
   get TILE_TEX() { return Math.round(this.TILE_M * CFG.TPM); },
 

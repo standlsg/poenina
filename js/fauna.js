@@ -31,7 +31,9 @@ function updateFauna(dt, t) {
     /* Le dauphin battait à 5 rad/s : une queue de colibri. À 2,4 le cycle
        complet dure ~2,2 s, on suit la nageoire à l'œil.                  */
     f.ph += dt * (f.kind === "dauphin" ? 2.4 : f.kind === "banc" ? 4.5 : 2);
-    const sx = L.shoreX(f.y), rx = L.reefX(f.y);
+    // position et caps en MONDE ; les rives se lisent en local
+    const l = L.toLocal(f.x, f.y);
+    const sx = L.shore(l.s), rx = L.reef(l.s);
     let steer;
     if (f.kind === "requin") {
       /* Le requin ne tourne plus en rond : sa barre suit une sinusoïde
@@ -46,10 +48,12 @@ function updateFauna(dt, t) {
       f.wander += (Math.random() - 0.5) * dt * 1.5;
       steer = Math.sin(f.wander) * 0.5;
     }
-    if (f.x < sx + 17) steer += angDiff(0, f.h) * 0.9;
-    if (f.x > rx - 15) steer += angDiff(Math.PI, f.h) * 0.9;
-    if (f.y < 6) steer += angDiff(Math.PI / 2, f.h) * 0.9;
-    if (f.y > L.len - 6) steer += angDiff(-Math.PI / 2, f.h) * 0.9;
+    // cibles en local (0 = vers le large, π = vers la plage, ±π/2 = le long)
+    // ramenées en monde par + L.ang
+    if (l.w < sx + 17) steer += angDiff(L.ang, f.h) * 0.9;
+    if (l.w > rx - 15) steer += angDiff(L.ang + Math.PI, f.h) * 0.9;
+    if (l.s < 6) steer += angDiff(L.ang + Math.PI / 2, f.h) * 0.9;
+    if (l.s > L.len - 6) steer += angDiff(L.ang - Math.PI / 2, f.h) * 0.9;
     f.h += clamp(steer, -1.2, 1.2) * dt;
     let sp = f.sp;
     if (f.kind === "dauphin") {
@@ -153,26 +157,35 @@ function updateFishers(dt, t) {
       continue;
     }
     // la nuit tombe : les pêcheurs rentrent au rivage et s'échouent
+    // (calcul en local, stockage en monde)
+    const l = L.toLocal(f.x, f.y);
     if (nt > 0.45 && !f.beached) {
-      const sx = L.shoreX(f.y);
+      const sx = L.shore(l.s);
       const tx = sx + 6;                       // juste au ras du rivage
-      const dx = tx - f.x;
-      if (Math.abs(dx) < 1.2) { f.beached = true; f.x = tx; }
-      else { f.h = dx > 0 ? 0 : Math.PI; f.x += Math.sign(dx) * 1.4 * dt; }
+      const dx = tx - l.w;
+      if (Math.abs(dx) < 1.2) { f.beached = true; const p = L.toWorld(tx, l.s); f.x = p.x; f.y = p.y; }
+      else {
+        f.h = L.ang + (dx > 0 ? 0 : Math.PI);
+        const p = L.toWorld(l.w + Math.sign(dx) * 1.4 * dt, l.s);
+        f.x = p.x; f.y = p.y;
+      }
       continue;
     }
     const px0 = f.x, py0 = f.y;
     f.ph += dt * f.spd;
+    let lx, ly;
     if (f.mode === "circle") {
-      f.x = f.bx + Math.cos(f.ph) * f.amp;
-      f.y = f.by + Math.sin(f.ph) * f.amp;
+      lx = f.bx + Math.cos(f.ph) * f.amp;
+      ly = f.by + Math.sin(f.ph) * f.amp;
     } else {
       const s = Math.sin(f.ph);
-      f.x = f.bx + Math.cos(f.h0 || 0) * s * f.amp;
-      f.y = f.by + Math.sin(f.h0 || 0) * s * f.amp;
+      lx = f.bx + Math.cos(f.h0 || 0) * s * f.amp;
+      ly = f.by + Math.sin(f.h0 || 0) * s * f.amp;
     }
-    const sx = L.shoreX(f.y), rx = L.reefX(f.y);
-    f.x = clamp(f.x, sx + 10, rx - 10);
+    const sx = L.shore(ly), rx = L.reef(ly);
+    lx = clamp(lx, sx + 10, rx - 10);
+    const p = L.toWorld(lx, ly);
+    f.x = p.x; f.y = p.y;
     // le cap suit la direction reelle du deplacement, mais pivote en douceur
     // (pas de demi-tour instantane) : on rapproche f.h de la cible a un taux fixe.
     const vx = f.x - px0, vy = f.y - py0;

@@ -63,6 +63,8 @@ function drawWindRose(cx, cy, r) {
   panel(cx - r - 7, cy - r - 15, (r + 7) * 2, (r + 7) * 2 + 36);
   txt("VENT " + Math.round(L.windKn) + " KT", cx, cy - r - 4, 7, UI.dim, "center");
   const wa = L.windFrom;
+  // le nord (haut de l'écran = +y monde) pour se repérer
+  txt("N", cx, cy - r + 9, 7, UI.gold, "center");
   // secteur mort : plein écran de 55° de part et d'autre du vent
   ctx.fillStyle = "rgba(255,110,100,0.2)";
   ctx.beginPath(); ctx.moveTo(cx, cy);
@@ -117,49 +119,62 @@ function drawWindRose(cx, cy, r) {
 }
 
 /* ------------------------------ minimap -------------------------------- */
+/* La minimap est orientée MONDE : le haut = le nord (+y monde). */
 function drawMinimap(x, y, w, h) {
   panel(x, y, w, h);
   const ox = x + 3, oy = y + 3, iw = w - 6, ih = h - 6;
-  const mx = wy => ox + clamp(wy / L.len, -0.04, 1.04) * iw;
-  const lo = -12, hi = L.width + 26;
-  const my = wx => oy + clamp((wx - lo) / (hi - lo), 0, 1) * ih;
+  const mx = wx => ox + clamp((wx - L.bx0) / (L.bx1 - L.bx0), -0.04, 1.04) * iw;
+  const my = wy => oy + clamp((L.by1 - wy) / (L.by1 - L.by0), -0.04, 1.04) * ih;
   ctx.save();
   ctx.beginPath(); ctx.rect(ox, oy, iw, ih); ctx.clip();
   ctx.fillStyle = "rgba(38,128,168,0.5)"; ctx.fillRect(ox, oy, iw, ih);
-  // plage
+  // plage : on longe le chenal en local, projeté en monde
   ctx.fillStyle = "rgba(246,230,174,0.85)";
   ctx.beginPath(); ctx.moveTo(ox, oy);
-  for (let yy = 0; yy <= L.len; yy += 10) ctx.lineTo(mx(yy), my(L.shoreX(yy)));
+  for (let s = 0; s <= L.len; s += 10) {
+    const p = L.toWorld(L.shore(s), s);
+    ctx.lineTo(mx(p.x), my(p.y));
+  }
   ctx.lineTo(ox + iw, oy); ctx.closePath(); ctx.fill();
   // barrière
   ctx.strokeStyle = "rgba(255,160,132,0.95)"; ctx.lineWidth = 1.6;
   ctx.beginPath();
-  for (let yy = 0; yy <= L.len; yy += 10) { const p = mx(yy), q = my(L.reefX(yy)); yy ? ctx.lineTo(p, q) : ctx.moveTo(p, q); }
+  for (let s = 0; s <= L.len; s += 10) {
+    const p = L.toWorld(L.reef(s), s);
+    s ? ctx.lineTo(mx(p.x), my(p.y)) : ctx.moveTo(mx(p.x), my(p.y));
+  }
   ctx.stroke();
   // patates
+  const sxr = iw / (L.bx1 - L.bx0), syr = ih / (L.by1 - L.by0);
   for (const p of L.pat) {
     ctx.fillStyle = p.emerg ? "rgba(255,148,124,0.95)" : "rgba(240,186,160,0.7)";
     ctx.beginPath();
-    ctx.ellipse(mx(p.y), my(p.x), Math.max(1, p.r / L.len * iw), Math.max(1, p.r / (hi - lo) * ih), 0, 0, TAU);
+    ctx.ellipse(mx(p.x), my(p.y), Math.max(1, p.r * sxr), Math.max(1, p.r * syr), 0, 0, TAU);
     ctx.fill();
   }
   // trace
   ctx.strokeStyle = "rgba(255,255,255,0.4)"; ctx.lineWidth = 1;
   ctx.beginPath();
   for (let i = 0; i < L.trail.length; i += 2) {
-    const p = L.trail[i]; i ? ctx.lineTo(mx(p.y), my(p.x)) : ctx.moveTo(mx(p.y), my(p.x));
+    const p = L.trail[i]; i ? ctx.lineTo(mx(p.x), my(p.y)) : ctx.moveTo(mx(p.x), my(p.y));
   }
   ctx.stroke();
   // mouillage
   ctx.strokeStyle = UI.gold; ctx.lineWidth = 1.4;
-  ctx.beginPath(); ctx.arc(mx(L.anch.y), my(L.anch.x), 3.2, 0, TAU); ctx.stroke();
-  // bateau
-  const bx = mx(B.y), by = my(B.x);
+  ctx.beginPath(); ctx.arc(mx(L.anch.x), my(L.anch.y), 3.2, 0, TAU); ctx.stroke();
+  // bateau (cap monde -> écran : +x monde à droite, +y monde en haut)
+  const bx = mx(B.x), by = my(B.y);
   ctx.strokeStyle = UI.mint; ctx.lineWidth = 1.4;
   ctx.beginPath(); ctx.moveTo(bx, by);
-  ctx.lineTo(bx + Math.sin(B.h) * 7, by + Math.cos(B.h) * 7); ctx.stroke();
+  ctx.lineTo(bx + Math.cos(B.h) * 7, by - Math.sin(B.h) * 7); ctx.stroke();
   ctx.fillStyle = UI.mint;
   ctx.beginPath(); ctx.arc(bx, by, 2.4, 0, TAU); ctx.fill();
+  // compas : le nord est le haut de l'écran
+  ctx.fillStyle = UI.gold;
+  ctx.beginPath();
+  ctx.moveTo(ox + 7, oy + 3); ctx.lineTo(ox + 4, oy + 9); ctx.lineTo(ox + 10, oy + 9);
+  ctx.closePath(); ctx.fill();
+  txt("N", ox + 7, oy + 17, 7, UI.gold, "center");
   ctx.restore();
 }
 
@@ -632,7 +647,7 @@ function overlayEnd(t) {
     txt(T[0], W / 2, by + 28, 21, "#ffc7b4", "center");
     txt(T[1], W / 2, by + 47, 9, "rgba(242,238,238,0.96)", "center");
     txt(T[2], W / 2, by + 64, 8, "rgba(230,226,226,0.75)", "center");
-    txt("remonté du lagon : " + Math.round(clamp(B.y, 0, L.len)) + " / " + Math.round(L.len) + " m",
+    txt("remontée du chenal : " + Math.round(clamp(L.toLocal(B.x, B.y).s, 0, L.len)) + " / " + Math.round(L.len) + " m",
       W / 2, by + 84, 8, "rgba(255,225,180,0.9)", "center");
     txt("ESPACE  recommencer le niveau", W / 2, by + bh - 10, 9, "rgba(255,250,220," + bl + ")", "center");
   } else {

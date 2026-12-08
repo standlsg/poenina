@@ -78,7 +78,8 @@ function hullProbe(x, y, h) {
    le chenal — sinon un rebond sur la barrière enverrait le bateau au large. */
 function bounceOut() {
   let gx = 0, gy = 0;
-  const toSpine = Math.sign(L.spineX(B.y) - B.x) || 1;
+  const bl = L.toLocal(B.x, B.y);
+  const toSpine = Math.sign(L.spine(bl.s) - bl.w) || 1;
   for (let i = 0; i < 10; i++) {
     const e = 3.5;
     gx = probe(B.x + e, B.y).d - probe(B.x - e, B.y).d;
