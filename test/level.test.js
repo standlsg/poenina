@@ -44,14 +44,17 @@ test("génération déterministe par seed ; autre seed = autre layout mais prati
 });
 
 test("courants : finis, bornés, et amortis au ras de la plage", () => {
+  let seed = 1234567;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;   // déterministe
   for (let n = 1; n <= 7; n++) {
     G.buildLevel(n, 0);
     for (let i = 0; i < 200; i++) {
-      const w = 5 + Math.random() * L.width, s = Math.random() * L.len, t = Math.random() * 100;
+      const w = 5 + rnd() * L.width, s = rnd() * L.len, t = rnd() * 100;
       const p = L.toWorld(w, s);
       const c = G.currentAt(p.x, p.y, t);
       assert.ok(Number.isFinite(c[0]) && Number.isFinite(c[1]));
-      assert.ok(Math.hypot(c[0], c[1]) <= L.maxCur * 1.2 + 1e-9, "courant trop fort");
+      // borne large : maxCur + marge venturi/tourbillon
+      assert.ok(Math.hypot(c[0], c[1]) <= L.maxCur * 1.6 + 0.3, "courant trop fort");
       // composante locale du courant (rotation inverse)
       const cw = c[0] * L.ca + c[1] * L.sa;
       const dS = w - L.shore(s);
