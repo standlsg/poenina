@@ -195,7 +195,7 @@ function drawHUD(t) {
   drawWindRose(W - 42, 50, 26);
 
    /* --- bas gauche : vitesse surface (principale), vitesse fond, gaz --- */
-  const by = H - 58, bw = 112;
+  const by = H - 62, bw = 112;
   panel(pad, by, bw, 52);
   txt("VITESSE SUR L'EAU", pad + 7, by + 11, 7, UI.dim);
   // vitesses mesurées sur le déplacement réel du bateau (voir boat.js) :
@@ -222,18 +222,17 @@ function drawHUD(t) {
 
   /* --- sondeur --- */
   const dx = pad + bw + 8, dw = 92;
-  panel(dx, by, dw, 52);
+  panel(dx, by, dw, 60);
   txt("SOUS QUILLE", dx + 6, by + 12, 7, UI.dim);
   const cl = clamp(B.clearance / 5, 0, 1);
   const col = B.clearance < CFG.SCRAPE ? "rgb(248,110,98)" : B.clearance < 1.6 ? "rgb(248,200,104)" : "rgb(126,224,180)";
   txt((B.clearance > 8 ? "> 8.0" : B.clearance.toFixed(1)) + " M", dx + 6, by + 32, 15, col);
   bar(dx + 6, by + 38, dw - 12, 7, cl, col, B.clearance < CFG.SCRAPE);
+  txt("tirant d'eau 1.15 m", dx + 6, by + 48, 6, UI.dim);
   if (B.inAnch)
     txt(B.anchored ? KB.anchor + " pour remonter l'ancre"
       : "maintenez " + KB.anchor + " pour jeter l'ancre",
-      dx + 6, by + 50, 6, UI.gold);
-  else
-    txt("tirant d'eau 1.15 m", dx + 6, by + 50, 6, UI.dim);
+      dx + 6, by + 57, 6, UI.gold);
 
   /* --- état de la coque : trois chances --- */
   const hxp = dx + dw + 8, hwp = 64;
@@ -279,13 +278,13 @@ function drawHUD(t) {
   ctx.strokeStyle = "rgba(255,120,100,0.9)"; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(rz, by + 33); ctx.lineTo(rz, by + 42); ctx.stroke();
   txt(B.oil <= 0 ? "plus d'huile !" : B.temp > 0.88 ? "surchauffe !"
-    : !B.engineOn ? "E pour allumer le moteur" : "E pour couper",
+    : !B.engineOn ? "E pour redémarrer" : "E pour couper",
     mxp + 6, by + 50, 6, (B.oil <= 0 || B.temp > 0.88) ? UI.warn : UI.dim);
 
   /* --- courant --- */
   const cm = Math.hypot(B.cx, B.cy);
   if (cm > 0.04 && mxp + mwp + 80 < W) {
-    const cw = 66, cxp = W - pad - cw, cyp = H - 58;
+    const cw = 66, cxp = W - pad - cw, cyp = H - 62;
     panel(cxp, cyp, cw, 52);
     txt("COURANT", cxp + cw / 2, cyp + 12, 7, UI.dim, "center");
     const px = cxp + cw / 2, py = cyp + 30;

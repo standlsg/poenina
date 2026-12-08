@@ -132,7 +132,7 @@ const SUNKEY = [
 const NIGHT_SUN = 0.96;                 // nuit à 80 % dès le départ du niveau nocturne
 /* 0 en plein jour, 1 en pleine nuit : pilote la désaturation et la portée
    de vue autour du bateau.                                                */
-const nightAmount = () => clamp((L.sun - 0.80) / 0.20, 0, 1);
+const nightAmount = () => smoothstep(clamp((L.sun - 0.84) / 0.16, 0, 1));
 let SUN = SUNKEY[0];
 function sunParams(s) {
   s = clamp(s, 0, 1);

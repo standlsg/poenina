@@ -1159,7 +1159,7 @@ function applyLight() {
     ctx.globalCompositeOperation = "saturation";
     const dg = ctx.createRadialGradient(px, py, HR, px, py, HR * 2.6);
     dg.addColorStop(0, "rgba(128,128,128," + (0.40 * nt) + ")");
-    dg.addColorStop(1, "rgba(128,128,128," + (0.82 * nt) + ")");
+    dg.addColorStop(1, "rgba(128,128,128," + (0.74 * nt) + ")");
     ctx.fillStyle = dg;
     ctx.fillRect(0, 0, W, H);
     ctx.globalCompositeOperation = "source-over";
@@ -1181,8 +1181,8 @@ function applyLight() {
     // 'lighter', donc elle n'est pas sacrifiée.
     const g = ctx.createRadialGradient(px, py, 0, px, py, HR * 2.4);
     g.addColorStop(0, "rgba(3,6,18,0)");
-    g.addColorStop(0.42, "rgba(2,5,15," + (0.30 * nt) + ")");
-    g.addColorStop(1, "rgba(2,5,15," + (1.12 * nt) + ")");
+    g.addColorStop(0.42, "rgba(2,5,15," + (0.26 * nt) + ")");
+    g.addColorStop(1, "rgba(2,5,15," + (0.92 * nt) + ")");
     ctx.save();
     beginExcludeCone();
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
@@ -1199,8 +1199,8 @@ function applyLight() {
     cg.addColorStop(0, "rgba(4,10,26," + (0.10 * nt) + ")");
     cg.addColorStop(0.35, "rgba(4,10,26," + (0.22 * nt) + ")");
     cg.addColorStop(0.6, "rgba(4,10,26," + (0.50 * nt) + ")");
-    cg.addColorStop(0.85, "rgba(3,8,20," + (0.95 * nt) + ")");
-    cg.addColorStop(1, "rgba(2,5,15," + (1.12 * nt) + ")");
+    cg.addColorStop(0.85, "rgba(3,8,20," + (0.85 * nt) + ")");
+    cg.addColorStop(1, "rgba(2,5,15," + (0.92 * nt) + ")");
     ctx.fillStyle = cg; ctx.fillRect(0, 0, W, H);
     ctx.restore();
   } else if (L.sun > 0.5) {
