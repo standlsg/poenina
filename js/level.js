@@ -97,6 +97,7 @@ function shapesAt(s) {
 /* probe(x, y) en coordonnées MONDE ; probeLocal(w, s) dans le repère du chenal.
    Renvoie {d: profondeur en m (<0 = émergé), k: nature du fond}            */
 function probe(x, y) {
+  if (L.mode === "arch") return probeArch(x, y);      // grande carte (niveau 0)
   const l = L.toLocal(x, y);
   return probeLocal(l.w, l.s);
 }
@@ -145,6 +146,13 @@ function shapeR(p, dx, dy) {
    leurs flancs. Trois termes, dans cet ordre. On calcule en local, on
    renvoie le vecteur en coordonnées MONDE.                               */
 function currentAt(x, y, t) {
+  if (L.mode === "arch") {
+    // grande carte : houle douce, deux veines lentes qui se croisent
+    return [
+      0.10 * Math.sin(y * 0.004 + L.curPhase) + 0.05 * Math.sin(x * 0.006 - t * 0.05),
+      0.10 * Math.cos(x * 0.005 + L.curPhase) + 0.05 * Math.sin(y * 0.007 + t * 0.04)
+    ];
+  }
   const l = L.toLocal(x, y);
   const w = l.w, s = l.s;
   /* 1. Le courant suit le chenal : on prend la tangente à l'épine dorsale,
@@ -240,6 +248,9 @@ function pathExists() {
 
 /* --------------------------- construction ------------------------------ */
 function buildLevel(n, seedExtra) {
+  if (n === 0) return buildArchipelagoLevel(seedExtra);   // la grande carte
+  L.mode = "corridor";
+  CFG.K = 4.2;                               // zoom des niveaux couloir
   const S = levelSpec(n);
   const rng = mulberry32(1337 + n * 7919 + (seedExtra | 0) * 104729);
   L.storm = false;                 // la tempête n'existe qu'au dernier niveau
@@ -470,4 +481,30 @@ function buildLevel(n, seedExtra) {
   World.islands.length = 0;
   World.placeIsland("Raiatea", 0, 0, IR, "island");
   World.placeIsland("Mouillage", L.anch.x, L.anch.y, L.anch.r, "anchorage");
+}
+
+/* --------------------- niveau 0 : l'archipel ---------------------------
+   Une seule grande carte (2600 x 2600 m) générée par World.buildArchipelago :
+   Raiatea et son lagon avec UNE passe dans la barrière, atolls ouverts ou
+   fermés, épaves, baleines. Le bateau démarre dans le lagon face à la
+   passe ; le mouillage est au large, de l'autre côté. Zoom arrière.        */
+function buildArchipelagoLevel(seedExtra) {
+  L.mode = "arch";
+  L.n = 0; L.storm = false; L.night = false;
+  L.len = 2600; L.width = 2600;
+  L.dayLength = 7200; L.time = 0; L.sun = 0.35; L.nightFlashed = true;
+  L.curPhase = 1.7; L.baseCur = 0.12; L.maxCur = 0.5;
+  L.windTwa = 120; L.windFrom = 2.4; L.windFrom0 = 2.4;
+  L.windDrift = 0.01; L.windPow0 = 8; L.windPow = 8; L.windKn = 4;
+  L.gustPhase = 0; L.duskFlash = true; L.landFlash = true;
+  L.fishers = [];
+  L.trail = [];
+  CFG.K = 1.6;                               // zoom arrière sur la grande carte
+  // repères "couloir" dégénérés mais sûrs hors du chenal
+  L.toWorld = (w, s) => ({ x: w, y: s });
+  L.toLocal = (x, y) => ({ w: x, s: y });
+  L.shore = () => -1e9; L.reef = () => 1e9; L.spine = () => 0; L.depth = () => 40;
+  L.reefGap = () => -100;
+  World.buildArchipelago(1337 + (seedExtra | 0) * 104729);
+  SUN = sunParams(L.sun);
 }

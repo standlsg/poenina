@@ -53,7 +53,7 @@ globalThis.requestAnimationFrame = cb => { rafCb = cb; };
 
 /* ------------------------- charge le jeu ---------------------------- */
 const files = ["core.js", "audio.js", "level.js", "world.js", "terrain.js", "boat.js",
-  "fauna.js", "render.js", "endshot.js", "hud.js", "game.js"];
+  "fauna.js", "render.js", "endshot.js", "hud.js", "mapui.js", "game.js"];
 const code = files.map(f => fs.readFileSync(path.join(ROOT, "js", f), "utf8")).join("\n;\n");
 vm.runInThisContext(code, { filename: "poenina-bundle.js" });
 
@@ -89,6 +89,19 @@ assert(World.tiles.size <= World.MAX_TILES, "LRU non borné: " + World.tiles.siz
 Input.up = 1; frames(60);
 assert(B.alive, "le bateau est mort pendant le smoke");
 
+/* niveau 0 : archipel + grande carte */
+Game.goLevel(0); frames(3);
+assert(Game.state === "brief", "niveau 0 -> brief, eu " + Game.state);
+Game.confirm(); frames(30);
+assert(Game.state === "play" && L.mode === "arch", "niveau 0 en play");
+assert(World.ARCH.length >= 6, "archipel généré");
+assert(World.tiles.size > 0, "tuiles cuites sur la grande carte");
+Game.toggleMap(); frames(5);
+assert(Game.state === "map", "grande carte ouverte");
+Game.toggleMap(); frames(5);
+assert(Game.state === "play", "grande carte fermée");
+
 console.log("SMOKE OK — état " + Game.state + ", niveau " + L.n +
-  ", tuiles " + World.tiles.size + ", pos " + B.x.toFixed(1) + "," + B.y.toFixed(1));
+  ", tuiles " + World.tiles.size + ", pos " + B.x.toFixed(1) + "," + B.y.toFixed(1) +
+  ", archipel " + World.ARCH.length + " îles");
 process.exit(0);

@@ -179,17 +179,19 @@ function drawMinimap(x, y, w, h) {
 }
 
 /* -------------------------------- HUD ---------------------------------- */
+const MINIMAP = { x: 6, y: 6, w: 96, h: 96 };   // double-clic ici -> grande carte
+
 function drawHUD(t) {
   const pad = 6, lw = 104;
   // minimap carrée, en haut à gauche
-  drawMinimap(pad, pad, 96, 96);
+  drawMinimap(MINIMAP.x, MINIMAP.y, MINIMAP.w, MINIMAP.h);
   const rem = Math.round(Math.hypot(L.anch.x - B.x, L.anch.y - B.y));
-  txt("MOUILLAGE À " + rem + " M", pad + 48, pad + 96 + 11, 8, UI.ink, "center");
+  txt("MOUILLAGE À " + rem + " M", MINIMAP.x + 48, MINIMAP.y + MINIMAP.h + 11, 8, UI.ink, "center");
 
   // niveau + avancement du jour : en haut au centre (pas de total de niveaux)
   const cx0 = W / 2 - lw / 2;
   panel(cx0, pad, lw, 16);
-  txt("NIVEAU " + L.n, W / 2, pad + 12, 9, UI.ink, "center");
+  txt(L.n === 0 ? "ARCHIPEL" : "NIVEAU " + L.n, W / 2, pad + 12, 9, UI.ink, "center");
   drawSunGauge(cx0, pad + 20, lw);
 
   drawWindRose(W - 42, 50, 26);
@@ -589,6 +591,8 @@ function titleScreen(t) {
   } else {
     txt("APPUIE SUR  ESPACE", cxx, py, 13, "rgba(255,250,220," + bl + ")", "center");
   }
+  txt("0  L'ARCHIPEL — grande carte (double-clic sur la minimap en jeu)", cxx,
+    py + (Game.best > 1 ? 27 : 15), 8, "rgba(255,255,255,0.7)", "center");
 }
 
 const LEVEL_NAMES = ["Le lagon d'Avatoru", "La passe de Tiputa", "Les patates de Rangiroa",
@@ -599,8 +603,9 @@ function briefScreen(t) {
   ctx.fillStyle = "rgba(7,26,40,0.78)"; ctx.fillRect(0, 0, W, H);
   const bw = Math.min(320, W - 16), bh = 202, bx = W / 2 - bw / 2, by = H / 2 - bh / 2;
   panel(bx, by, bw, bh, 0.92);
-  txt("NIVEAU " + L.n, W / 2, by + 26, 21, "#fff2cf", "center");
-  txt(LEVEL_NAMES[Math.min(LEVEL_NAMES.length - 1, L.n - 1)], W / 2, by + 41, 9, UI.ink, "center");
+  txt(L.n === 0 ? "ARCHIPEL" : "NIVEAU " + L.n, W / 2, by + 26, 21, "#fff2cf", "center");
+  txt(L.n === 0 ? "L'archipel — explore, la passe est au sud-est de Raiatea"
+    : LEVEL_NAMES[Math.min(LEVEL_NAMES.length - 1, L.n - 1)], W / 2, by + 41, 9, UI.ink, "center");
   ctx.strokeStyle = "rgba(140,208,224,0.3)"; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(bx + 20, by + 49); ctx.lineTo(bx + bw - 20, by + 49); ctx.stroke();
 

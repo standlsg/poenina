@@ -56,9 +56,8 @@ function bakeTile(tx, ty) {
       const x = L.bx0 + (gi + 0.5) / TPM;
       const id = hid(i, j);
 
-      /* --- sondage : monde -> local -> probeLocal, K_* -> C_* --- */
-      const l = L.toLocal(x, y);
-      const r = probeLocal(l.w, l.s);
+      /* --- sondage monde (couloir ou archipel), K_* -> C_* --- */
+      const r = probe(x, y);
       const d = r.d, k = K2C[r.k];
       dep[id] = d; cls[id] = k;
 

@@ -17,7 +17,7 @@ jobs:
         run: for f in js/*.js; do node --check "$f" || exit 1; done
       # 2. tests unitaires (génération, sondage, monde) + golden anti-régression
       - name: tests unitaires
-        run: node --test test/level.test.js test/world.test.js test/terrain.test.js
+        run: node --test test/level.test.js test/world.test.js test/terrain.test.js test/archipelago.test.js
       # 3. test de fumée headless : le jeu démarre et tourne quelques frames
       - name: smoke test
         run: node test/smoke.js

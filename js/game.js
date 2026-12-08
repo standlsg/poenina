@@ -40,6 +40,7 @@ const Game = {
     const n = this.pending;
     buildLevel(n, this.seedBump);
     World.reset();
+    MapUI.reset();
     resetBoat();
     parts.length = 0;
     resetRain();
@@ -126,6 +127,12 @@ const Game = {
     if (this.state === "pause") { Snd.stopMusic(); Snd.setEngine(0, 0); Snd.setStorm(0); }
     else { Snd.startMusic(); for (const k in Input) Input[k] = 0; }
   },
+  mapPrev: "play",
+  /* grande carte "papier" : ouverte par double-clic sur la minimap */
+  toggleMap() {
+    if (this.state === "map") this.state = this.mapPrev === "map" ? "play" : this.mapPrev;
+    else if (this.state === "play" || this.state === "pause") { this.mapPrev = this.state; this.state = "map"; }
+  },
   newGame() {
     this.seedBump = 0;
     this.goLevel(1);
@@ -183,6 +190,11 @@ function onKey(e, down) {
   if (!down) return;
   cheatKey(e);
   const k = (e.key || "").toLowerCase();
+  if (Game.state === "map") {
+    if (e.code === "Space" || e.code === "Enter" || e.key === "Escape" || k === "p") { e.preventDefault(); Game.toggleMap(); }
+    return;
+  }
+  if (k === "0" && Game.state === "title") { Game.seedBump = 0; Game.goLevel(0); }
   if (e.code === "Space" || e.key === " " || e.key === "Spacebar") { e.preventDefault(); Game.confirm(); }
   if (k === "r" && (Game.state === "play" || Game.state === "dead" || Game.state === "pause")) Game.retry();
   if (k === "p" || e.code === "Escape" || e.key === "Escape") { e.preventDefault(); Game.togglePause(); }
@@ -193,8 +205,16 @@ function onKey(e, down) {
 window.addEventListener("keydown", e => onKey(e, true));
 window.addEventListener("keyup", e => onKey(e, false));
 window.addEventListener("blur", () => { for (const k in Input) Input[k] = 0; });
-cv.addEventListener("pointerdown", () => {
+cv.addEventListener("pointerdown", (e) => {
   Snd.init();
+  // double-clic sur la minimap -> grande carte
+  if (e.detail === 2 && (Game.state === "play" || Game.state === "pause" || Game.state === "map")) {
+    const r = cv.getBoundingClientRect();
+    const px = (e.clientX - r.left) * (W / r.width), py = (e.clientY - r.top) * (H / r.height);
+    if (px >= MINIMAP.x && px <= MINIMAP.x + MINIMAP.w && py >= MINIMAP.y && py <= MINIMAP.y + MINIMAP.h) {
+      Game.toggleMap(); return;
+    }
+  }
   if (Game.state === "title" || Game.state === "brief") Game.confirm();
 });
 
@@ -396,6 +416,13 @@ function frame(now) {
   if (st === "loading") {
     loadingOverlay();
     requestAnimationFrame(() => { Game.doLoad(); last = performance.now(); requestAnimationFrame(frame); });
+    return;
+  }
+  if (st === "map") {
+    drawWorld(Snd.__t);
+    drawHUD(Snd.__t);
+    MapUI.draw(Snd.__t);
+    requestAnimationFrame(frame);
     return;
   }
 

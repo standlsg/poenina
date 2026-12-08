@@ -22,6 +22,8 @@ function makeFauna(kind, x, y, rng) {
      w8 est la phase de sa trajectoire en huit.                            */
   if (kind === "requin") Object.assign(f, { sp: 0.85 + rng() * 0.6, size: 0.84 + rng() * 0.26, dep: 1.6 + rng() * 2.6, w8: rng() * TAU });
   if (kind === "dauphin") Object.assign(f, { sp: 1.8 + rng() * 1.1, size: 1.05 + rng() * 0.25, dep: 1.2, jt: rng() * 9 });
+  /* baleine : grosse, lente, nageoire caudale lente (ph bat à 2 rad/s) */
+  if (kind === "baleine") Object.assign(f, { sp: 0.22 + rng() * 0.2, size: 2.4 + rng() * 0.7, dep: 1.6 });
   return f;
 }
 

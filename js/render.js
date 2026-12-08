@@ -212,10 +212,12 @@ function foamLine(wf, t, amp, freq, spd, width, alpha) {
   ctx.stroke(); ctx.lineCap = "butt";
 }
 function drawShoreFoam(t) {
+  if (L.mode === "arch") return;          // pas de côte "chenal" sur la grande carte
   foamLine(s => L.shore(s) + 1.0, t, 1.3, 0.16, 1.7, 2.2, 0.75);
   foamLine(s => L.shore(s) + 3.2, t, 1.8, 0.11, 1.1, 1.2, 0.3);
 }
 function drawReefFoam(t) {
+  if (L.mode === "arch") return;
   // tempête : la barrière encaisse la houle — bourrelet épais, paquets de
   // mer plus gros et plus fréquents, embruns qui volent vers le lagon.
   if (L.storm) {
@@ -268,6 +270,26 @@ function drawCoralFoam(t) {
     ctx.beginPath();
     ctx.ellipse(sX(p.x), sY(p.y), p.r * CFG.K * 0.72 * w, p.r * CFG.K * 0.72 * w, 0, 0, TAU);
     ctx.stroke();
+  }
+}
+
+/* ------------------------------ épaves --------------------------------- */
+function drawWrecks(t) {
+  if (!L.wrecks) return;
+  for (const w of L.wrecks) {
+    if (!onScreen(w.x, w.y, w.r * CFG.K + 40)) continue;
+    ctx.save(); ctx.translate(sX(w.x), sY(w.y)); ctx.rotate(-w.a); ctx.scale(CFG.K, CFG.K);
+    // ombre
+    ctx.fillStyle = "rgba(8,24,34,0.35)";
+    ctx.beginPath(); ctx.ellipse(1.2, 1.6, w.r * 0.66, w.r * 0.3, 0, 0, TAU); ctx.fill();
+    // coque sombre
+    ctx.fillStyle = "rgba(24,38,48,0.95)";
+    ctx.beginPath(); ctx.ellipse(0, 0, w.r * 0.62, w.r * 0.26, 0, 0, TAU); ctx.fill();
+    ctx.strokeStyle = rgba(P.line, 0.85); ctx.lineWidth = 0.28; ctx.stroke();
+    // pont/cabine rouillé
+    ctx.fillStyle = "rgba(122,96,72,0.9)";
+    ctx.fillRect(-w.r * 0.28, -w.r * 0.12, w.r * 0.5, w.r * 0.24);
+    ctx.restore();
   }
 }
 
@@ -556,6 +578,20 @@ function drawFauna(t) {
       ctx.beginPath(); ctx.arc(1.45, 0, 0.1, 0, TAU); ctx.fill();
       ctx.beginPath(); ctx.arc(1.9, 0.3, 0.1, 0, TAU); ctx.arc(1.9, -0.3, 0.1, 0, TAU); ctx.fill();
       if (jumping && jz < 0.35 && Math.random() < 0.5) spawnSpray(f.x, f.y, 2);
+    }
+    else if (f.kind === "baleine") {
+      /* baleine : gros corps sombre bleuté, caudale lente */
+      const fl = 1 + 0.25 * Math.sin(f.ph * 0.7);
+      ctx.fillStyle = tn([52, 74, 104]);
+      ctx.beginPath(); ctx.ellipse(0, 0, 3.4, 1.15, 0, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-3.2, 0);
+      ctx.quadraticCurveTo(-4.4, fl * 0.5, -5.0, fl);
+      ctx.quadraticCurveTo(-4.3, 0, -5.0, -fl);
+      ctx.quadraticCurveTo(-4.4, -fl * 0.5, -3.2, 0);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = tn([70, 96, 128]);
+      ctx.beginPath(); ctx.ellipse(0.4, -0.35, 2.4, 0.5, 0, 0, TAU); ctx.fill();
     }
     ctx.lineCap = "butt";
     ctx.restore();
@@ -1607,6 +1643,7 @@ function drawWorld(t) {
   drawShoreFoam(t);
   drawReefFoam(t);
   drawCoralFoam(t);
+  drawWrecks(t);
   drawAnchorage(t);
   drawWake();
   drawSinkEffect(t);
