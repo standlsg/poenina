@@ -382,7 +382,7 @@ function buildLevel(n, seedExtra) {
     const sgn = S.storm ? -1 : (rng() < 0.5 ? 1 : -1);
     L.windFrom = Math.PI / 2 + sgn * L.windTwa * D2R;
   }
-  L.windFrom += L.ang;               // local -> monde
+  L.windFrom = (L.windFrom + L.ang) % TAU;   // local -> monde, normalisé
   L.windFrom0 = L.windFrom;          // cap de référence pour la dérive lente
   // tempête : le vent tourne beaucoup, la rose des vents est vivante
   L.windDrift = (rng() < 0.5 ? 1 : -1) * (S.storm ? 0.05 : 0.014 + 0.012 * n / CFG.MAXLEVEL); // rad/s
