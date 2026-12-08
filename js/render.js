@@ -4,17 +4,33 @@
    ========================================================================== */
 
 /* ------------------------- recopie du décor ---------------------------- */
-function blit(img, offx, offy) {
+/* Recopie les tuiles visibles d'une couche du décor (water/land/shade).
+   Même calcul que l'ancienne recopie globale, découpé par tuile : le
+   rendu est identique, la mémoire devient constante.                    */
+function blitTiles(layer, offx, offy) {
   const T = CFG.TPM;
   const u0 = (wX(0) - L.bx0) * T, v0 = (L.by1 - wY(0)) * T;
   const iu = Math.floor(u0), iv = Math.floor(v0);
   let su = iu, sv = iv, sw = Math.ceil(W / 2) + 2, sh = Math.ceil(H / 2) + 2;
   let dx = -(u0 - iu) * 2 + (offx || 0), dy = -(v0 - iv) * 2 + (offy || 0);
+  const tw = World.texW(), th = World.texH();
   if (su < 0) { dx += -su * 2; sw += su; su = 0; }
   if (sv < 0) { dy += -sv * 2; sh += sv; sv = 0; }
-  if (su + sw > img.width) sw = img.width - su;
-  if (sv + sh > img.height) sh = img.height - sv;
-  if (sw > 0 && sh > 0) ctx.drawImage(img, su, sv, sw, sh, dx, dy, sw * 2, sh * 2);
+  if (su + sw > tw) sw = tw - su;
+  if (sv + sh > th) sh = th - sv;
+  if (sw <= 0 || sh <= 0) return;
+  const TS = World.TILE_TEX;
+  const tx0 = Math.floor(su / TS), tx1 = Math.floor((su + sw - 1) / TS);
+  const ty0 = Math.floor(sv / TS), ty1 = Math.floor((sv + sh - 1) / TS);
+  for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
+    const t = World.tiles.get(tx + "," + ty);
+    if (!t) continue;
+    const ax = Math.max(su, tx * TS), ay = Math.max(sv, ty * TS);
+    const bx = Math.min(su + sw, (tx + 1) * TS), by = Math.min(sv + sh, (ty + 1) * TS);
+    if (bx <= ax || by <= ay) continue;
+    ctx.drawImage(t[layer], ax - tx * TS, ay - ty * TS, bx - ax, by - ay,
+      dx + (ax - su) * 2, dy + (ay - sv) * 2, (bx - ax) * 2, (by - ay) * 2);
+  }
 }
 
 /* --------------------------- caustiques -------------------------------- */
@@ -1568,15 +1584,16 @@ function drawRain(t) {
 /* --------------------------- image complète ---------------------------- */
 function drawWorld(t) {
   ctx.fillStyle = rgbStr(P.oceanDk); ctx.fillRect(0, 0, W, H);
-  blit(TER.water, 0, 0);
+  World.ensure(cam.x, cam.y, W, H);
+  blitTiles("water", 0, 0);
   drawCaustics(t);
   drawCurrents(t);
   drawWindRipples(t);
   drawSparkles(t);
   drawFauna(t);
   drawCrabs(t);
-  blit(TER.shade, 4, 5);
-  blit(TER.land, 0, 0);
+  blitTiles("shade", 4, 5);
+  blitTiles("land", 0, 0);
   drawShoreFoam(t);
   drawReefFoam(t);
   drawCoralFoam(t);

@@ -25,7 +25,7 @@ const Game = {
     resize();
     initCaustics();
     buildLevel(1, 0);
-    bakeTerrain();
+    World.reset();
     resetBoat();
     cam.x = B.x; cam.y = B.y;
     initCurrentParticles();
@@ -39,7 +39,7 @@ const Game = {
   doLoad() {
     const n = this.pending;
     buildLevel(n, this.seedBump);
-    bakeTerrain();
+    World.reset();
     resetBoat();
     parts.length = 0;
     resetRain();
@@ -413,3 +413,17 @@ function frame(now) {
 
 Game.boot();
 requestAnimationFrame(frame);
+
+/* handle de debug : vérif rapide sans outil externe */
+window.__poenina = {
+  Game, L, B, World, probe, pathExists,
+  check() {
+    try {
+      return {
+        ok: pathExists() && World.tiles.size >= 0 && World.islands.length > 0,
+        path: pathExists(), tiles: World.tiles.size,
+        islands: World.islands.length, level: L.n
+      };
+    } catch (e) { return { ok: false, err: String(e) }; }
+  }
+};

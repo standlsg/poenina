@@ -404,4 +404,9 @@ function buildLevel(n, seedExtra) {
   L.nightFlashed = L.night;
   L.trail = [];
   SUN = sunParams(L.sun);
+
+  /* îles nommées du monde (carte papier, missions, lore) : pour l'instant
+     le lagon n'en declare qu'une, la pointe de mouillage */
+  World.islands.length = 0;
+  World.placeIsland("Mouillage", L.anch.x, L.anch.y, L.anch.r, "lagoon");
 }
