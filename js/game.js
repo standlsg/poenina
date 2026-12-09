@@ -205,18 +205,23 @@ function onKey(e, down) {
 window.addEventListener("keydown", e => onKey(e, true));
 window.addEventListener("keyup", e => onKey(e, false));
 window.addEventListener("blur", () => { for (const k in Input) Input[k] = 0; });
+/* double-clic sur la minimap -> grande carte (dblclick est fiable partout,
+   e.detail sur pointerdown ne l'est pas sur tous les navigateurs) */
+function openMapIfOnMinimap(clientX, clientY) {
+  if (Game.state !== "play" && Game.state !== "pause" && Game.state !== "map") return false;
+  const r = cv.getBoundingClientRect();
+  const px = (clientX - r.left) * (W / r.width), py = (clientY - r.top) * (H / r.height);
+  if (px >= MINIMAP.x && px <= MINIMAP.x + MINIMAP.w && py >= MINIMAP.y && py <= MINIMAP.y + MINIMAP.h) {
+    Game.toggleMap(); return true;
+  }
+  return false;
+}
 cv.addEventListener("pointerdown", (e) => {
   Snd.init();
-  // double-clic sur la minimap -> grande carte
-  if (e.detail === 2 && (Game.state === "play" || Game.state === "pause" || Game.state === "map")) {
-    const r = cv.getBoundingClientRect();
-    const px = (e.clientX - r.left) * (W / r.width), py = (e.clientY - r.top) * (H / r.height);
-    if (px >= MINIMAP.x && px <= MINIMAP.x + MINIMAP.w && py >= MINIMAP.y && py <= MINIMAP.y + MINIMAP.h) {
-      Game.toggleMap(); return;
-    }
-  }
+  if (e.detail === 2 && openMapIfOnMinimap(e.clientX, e.clientY)) return;
   if (Game.state === "title" || Game.state === "brief") Game.confirm();
 });
+cv.addEventListener("dblclick", (e) => { openMapIfOnMinimap(e.clientX, e.clientY); });
 
 /* ------------------------------ boucle --------------------------------- */
 let last = performance.now();
@@ -235,11 +240,10 @@ function frame(now) {
     B.steer += (s - B.steer) * Math.min(1, dt * 6);
 
     L.time += dt;
-    /* La nuit n'est plus une fin de partie : c'est un durcissement. On perd
-       les couleurs et la vue porte à peine plus loin que le bateau.      */
-    L.sun = L.night
-      ? NIGHT_SUN + (1 - NIGHT_SUN) * clamp(L.time / L.dayLength, 0, 1)
-      : clamp(L.time / L.dayLength, 0, 1);
+    /* Cycle jour/nuit en BALLANCIER : L.sun oscille 0 -> 1 -> 0 -> 1…
+       Atteinte la nuit noire, le jour revient doucement, et inversement.
+       La nuit reste un durcissement (couleurs perdues, vue réduite).      */
+    L.sun = sunCycle(L.time, L.dayLength, L.night);
     SUN = sunParams(L.sun);
     // ---- vent : brise de mer -> tombée du soir -> brise de terre ----
     // Le soleil ne se lève jamais : L.sun ne fait que monter vers la nuit.
@@ -298,6 +302,8 @@ function frame(now) {
       Game.flash("LA NUIT EST TOMBÉE — ON NAVIGUE À LA CARTE", 4);
       Snd.sBeep(false);
     }
+    // balancier : quand le jour revient, on réarme l'annonce de nuit
+    if (L.nightFlashed && L.sun < 0.85) L.nightFlashed = false;
 
     updateBoat(dt, L.time);
     updateFauna(dt, L.time);

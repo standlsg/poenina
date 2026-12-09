@@ -120,6 +120,16 @@ function drawWindRose(cx, cy, r) {
 
 /* ------------------------------ minimap -------------------------------- */
 /* La minimap est orientée MONDE : le haut = le nord (+y monde). */
+/* couleur d'un point de la minimap selon le sondage (mode archipel) */
+function mmColor(r) {
+  if (r.k === K_OCEAN) return P.oceanDk;
+  if (r.d < 0) return r.k === K_VEG ? P.veg : P.sandLt;
+  if (r.k === K_REEF) return P.coralDk;
+  if (r.k === K_CORAL) return P.coral;
+  return BANDS[bandOf(r.d)].c;
+}
+let mmArch = null, mmArchKey = "";
+
 function drawMinimap(x, y, w, h) {
   panel(x, y, w, h);
   const ox = x + 3, oy = y + 3, iw = w - 6, ih = h - 6;
@@ -127,6 +137,27 @@ function drawMinimap(x, y, w, h) {
   const my = wy => oy + clamp((L.by1 - wy) / (L.by1 - L.by0), -0.04, 1.04) * ih;
   ctx.save();
   ctx.beginPath(); ctx.rect(ox, oy, iw, ih); ctx.clip();
+  if (L.mode === "arch") {
+    /* grande carte : relief réel sondé (probe) dans une image mise en cache */
+    const key = L.n + ":" + Game.seedBump;
+    if (mmArchKey !== key || !mmArch) {
+      mmArchKey = key;
+      const c = document.createElement("canvas"); c.width = iw; c.height = ih;
+      const g = c.getContext("2d");
+      const img = g.createImageData(iw, ih), d = img.data;
+      for (let j = 0; j < ih; j++) for (let i = 0; i < iw; i++) {
+        const wx = L.bx0 + (i + 0.5) / iw * (L.bx1 - L.bx0);
+        const wy = L.by1 - (j + 0.5) / ih * (L.by1 - L.by0);
+        const col = mmColor(probe(wx, wy));
+        const o = (j * iw + i) * 4;
+        d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = 255;
+      }
+      g.putImageData(img, 0, 0);
+      mmArch = c;
+    }
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(mmArch, ox, oy);
+  } else {
   ctx.fillStyle = "rgba(38,128,168,0.5)"; ctx.fillRect(ox, oy, iw, ih);
   // plage : on longe le chenal en local, projeté en monde
   ctx.fillStyle = "rgba(246,230,174,0.85)";
@@ -144,14 +175,17 @@ function drawMinimap(x, y, w, h) {
     s ? ctx.lineTo(mx(p.x), my(p.y)) : ctx.moveTo(mx(p.x), my(p.y));
   }
   ctx.stroke();
-  // patates
-  const sxr = iw / (L.bx1 - L.bx0), syr = ih / (L.by1 - L.by0);
-  for (const p of L.pat) {
-    ctx.fillStyle = p.emerg ? "rgba(255,148,124,0.95)" : "rgba(240,186,160,0.7)";
-    ctx.beginPath();
-    ctx.ellipse(mx(p.x), my(p.y), Math.max(1, p.r * sxr), Math.max(1, p.r * syr), 0, 0, TAU);
-    ctx.fill();
+  // patates (mode couloir uniquement)
+  if (L.mode !== "arch") {
+    const sxr = iw / (L.bx1 - L.bx0), syr = ih / (L.by1 - L.by0);
+    for (const p of L.pat) {
+      ctx.fillStyle = p.emerg ? "rgba(255,148,124,0.95)" : "rgba(240,186,160,0.7)";
+      ctx.beginPath();
+      ctx.ellipse(mx(p.x), my(p.y), Math.max(1, p.r * sxr), Math.max(1, p.r * syr), 0, 0, TAU);
+      ctx.fill();
+    }
   }
+  } // fin du branchement arch/couloir
   // trace
   ctx.strokeStyle = "rgba(255,255,255,0.4)"; ctx.lineWidth = 1;
   ctx.beginPath();
@@ -197,8 +231,8 @@ function drawHUD(t) {
   drawWindRose(W - 42, 50, 26);
 
    /* --- bas gauche : vitesse surface (principale), vitesse fond, gaz --- */
-  const by = H - 62, bw = 112;
-  panel(pad, by, bw, 52);
+  const by = H - 64, bw = 112;
+  panel(pad, by, bw, 60);
   txt("VITESSE SUR L'EAU", pad + 7, by + 11, 7, UI.dim);
   // vitesses mesurées sur le déplacement réel du bateau (voir boat.js) :
   // STW = vitesse sur l'eau (flux d'eau sur la coque), SOG = vitesse fond.
@@ -225,7 +259,7 @@ function drawHUD(t) {
   /* --- sondeur --- */
   const dx = pad + bw + 8, dw = 92;
   panel(dx, by, dw, 60);
-  txt("SOUS QUILLE", dx + 6, by + 12, 7, UI.dim);
+  txt("SONDE", dx + 6, by + 12, 7, UI.dim);
   const cl = clamp(B.clearance / 5, 0, 1);
   const col = B.clearance < CFG.SCRAPE ? "rgb(248,110,98)" : B.clearance < 1.6 ? "rgb(248,200,104)" : "rgb(126,224,180)";
   txt((B.clearance > 8 ? "> 8.0" : B.clearance.toFixed(1)) + " M", dx + 6, by + 32, 15, col);
@@ -238,7 +272,7 @@ function drawHUD(t) {
 
   /* --- état de la coque : trois chances --- */
   const hxp = dx + dw + 8, hwp = 64;
-  panel(hxp, by, hwp, 52);
+  panel(hxp, by, hwp, 60);
   txt("COQUE", hxp + 6, by + 12, 7, B.hull < 2 ? UI.warn : UI.dim);
   for (let i = 0; i < HULL_MAX; i++) {
     const ix = hxp + 11 + i * 19, iy = by + 28, ok = i < B.hull;
@@ -266,7 +300,7 @@ function drawHUD(t) {
 
   /* --- huile & température moteur --- */
   const mxp = hxp + hwp + 8, mwp = 86;
-  panel(mxp, by, mwp, 52);
+  panel(mxp, by, mwp, 60);
   const lowOil = B.oil < 0.28;
   txt("MOTEUR", mxp + 6, by + 12, 7, (lowOil || B.temp > 0.7) ? UI.warn : UI.dim);
   txt("HUILE", mxp + 6, by + 25, 7, lowOil ? UI.warn : UI.dim);
@@ -286,8 +320,8 @@ function drawHUD(t) {
   /* --- courant --- */
   const cm = Math.hypot(B.cx, B.cy);
   if (cm > 0.04 && mxp + mwp + 80 < W) {
-    const cw = 66, cxp = W - pad - cw, cyp = H - 62;
-    panel(cxp, cyp, cw, 52);
+    const cw = 66, cxp = W - pad - cw, cyp = H - 64;
+    panel(cxp, cyp, cw, 60);
     txt("COURANT", cxp + cw / 2, cyp + 12, 7, UI.dim, "center");
     const px = cxp + cw / 2, py = cyp + 30;
     const ca = -Math.atan2(B.cy, B.cx);

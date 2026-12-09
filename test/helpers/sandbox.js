@@ -44,7 +44,7 @@ function load(files) {
   const code = files.map(f => fs.readFileSync(path.join(ROOT, "js", f), "utf8")).join("\n;\n");
   vm.runInThisContext(code, { filename: "poenina-" + files.join("+") + ".js" });
   return vm.runInThisContext(
-    "({ L, World, CFG, probe, probeLocal, currentAt, buildLevel, pathExists, reefGap," +
+    "({ L, World, CFG, probe, probeLocal, currentAt, buildLevel, pathExists, reefGap, sunCycle," +
     "   bakeTile: (typeof bakeTile !== 'undefined' ? bakeTile : null)," +
     "   MapUI: (typeof MapUI !== 'undefined' ? MapUI : null) })");
 }

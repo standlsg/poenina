@@ -483,6 +483,14 @@ function buildLevel(n, seedExtra) {
   World.placeIsland("Mouillage", L.anch.x, L.anch.y, L.anch.r, "anchorage");
 }
 
+/* Soleil en balancier : triangle 0 -> 1 -> 0 -> 1… (nuit noire atteinte puis
+   le jour revient, et inversement). Niveau nocturne : calé en haut du cycle. */
+function sunCycle(t, dayLength, night) {
+  const ph = (t / dayLength) % 2;
+  const tri = ph < 1 ? ph : 2 - ph;
+  return night ? NIGHT_SUN + (1 - NIGHT_SUN) * tri : tri;
+}
+
 /* --------------------- niveau 0 : l'archipel ---------------------------
    Une seule grande carte (2600 x 2600 m) générée par World.buildArchipelago :
    Raiatea et son lagon avec UNE passe dans la barrière, atolls ouverts ou
