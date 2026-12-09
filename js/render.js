@@ -34,25 +34,11 @@ function blitTiles(layer, offx, offy) {
 }
 
 /* --------------------------- caustiques -------------------------------- */
-function drawCaustics(t) {
-  if (!CAUS) return;
-  // discret : le réseau de lumière habille l'eau sans masquer les bandes
-  // de profondeur, qui sont l'information de jeu.
-  ctx.save();
-  ctx.globalAlpha = 0.13;
-  ctx.globalCompositeOperation = "overlay";
-  let s = 2.1, ox = (-cam.x * CFG.K * 0.2 + t * 4) / s, oy = (cam.y * CFG.K * 0.2 + t * 2.5) / s;
-  ctx.scale(s, s); ctx.translate(ox, oy);
-  ctx.fillStyle = CAUS.a; ctx.fillRect(-ox, -oy, W / s + 4, H / s + 4);
-  ctx.restore();
-  ctx.save();
-  ctx.globalAlpha = 0.07;
-  ctx.globalCompositeOperation = "overlay";
-  s = 1.3; ox = (-cam.x * CFG.K * 0.26 - t * 7) / s; oy = (cam.y * CFG.K * 0.26 - t * 3) / s;
-  ctx.scale(s, s); ctx.translate(ox, oy);
-  ctx.fillStyle = CAUS.b; ctx.fillRect(-ox, -oy, W / s + 4, H / s + 4);
-  ctx.restore();
-}
+/* drawCaustics supprimé : le motif d'ondes sinusoïdales (sin(u*f)+sin(v*f)+…)
+   formait un quadrillage horizontal/vertical sur l'eau dont les croisements
+   apparaissaient et disparaissaient en glissant — le "quadrillage noir qui
+   cintille". Les tuiles ne sont PAS en cause (rendu tuilé == une tuile
+   géante, identique octet pour octet).                                      */
 
 /* ------------------------ courants & vent ------------------------------ */
 const curP = [];
@@ -1615,7 +1601,6 @@ function drawWorld(t) {
   ctx.fillStyle = rgbStr(P.oceanDk); ctx.fillRect(0, 0, W, H);
   World.ensure(cam.x, cam.y, W, H);
   blitTiles("water", 0, 0);
-  drawCaustics(t);
   drawCurrents(t);
   drawSparkles(t);
   drawFauna(t);
