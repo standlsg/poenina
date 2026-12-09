@@ -625,7 +625,7 @@ function titleScreen(t) {
   } else {
     txt("APPUIE SUR  ESPACE", cxx, py, 13, "rgba(255,250,220," + bl + ")", "center");
   }
-  txt("0  L'ARCHIPEL — grande carte (double-clic sur la minimap en jeu)", cxx,
+  txt("0  L'ARCHIPEL — monde ouvert (flèches pour déplacer la vue, molette pour zoomer)", cxx,
     py + (Game.best > 1 ? 27 : 15), 8, "rgba(255,255,255,0.7)", "center");
 }
 

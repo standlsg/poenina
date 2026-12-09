@@ -89,13 +89,24 @@ assert(World.tiles.size <= World.MAX_TILES, "LRU non borné: " + World.tiles.siz
 Input.up = 1; frames(60);
 assert(B.alive, "le bateau est mort pendant le smoke");
 
-/* niveau 0 : archipel + grande carte */
+/* niveau 0 : archipel en mode "explore" — monde seul, caméra aux flèches */
 Game.goLevel(0); frames(3);
-assert(Game.state === "brief", "niveau 0 -> brief, eu " + Game.state);
-Game.confirm(); frames(30);
-assert(Game.state === "play" && L.mode === "arch", "niveau 0 en play");
+assert(Game.state === "explore", "niveau 0 -> explore, eu " + Game.state);
+assert(L.mode === "arch" && L.explore === true, "niveau 0 en mode arch/explore");
 assert(World.ARCH.length >= 6, "archipel généré");
 assert(World.tiles.size > 0, "tuiles cuites sur la grande carte");
+const cx0 = cam.x, cy0 = cam.y;
+Input.up = 1; Input.right = 1; frames(30);
+assert(cam.y > cy0 && cam.x > cx0, "les flèches déplacent la caméra en explore");
+Input.up = 0; Input.right = 0;
+cam.x = L.bx1 + 500; cam.y = L.by1 + 500; frames(5);
+assert(cam.x <= L.bx1 + 80 && cam.y <= L.by1 + 80, "caméra bornée aux limites du monde");
+
+/* retour au jeu couloir : la grande carte s'ouvre toujours depuis le play */
+Game.goLevel(1); frames(3);
+assert(Game.state === "brief", "niveau 1 -> brief, eu " + Game.state);
+Game.confirm(); frames(30);
+assert(Game.state === "play" && L.mode === "corridor", "niveau 1 en play");
 Game.toggleMap(); frames(5);
 assert(Game.state === "map", "grande carte ouverte");
 Game.toggleMap(); frames(5);

@@ -250,6 +250,7 @@ function pathExists() {
 function buildLevel(n, seedExtra) {
   if (n === 0) return buildArchipelagoLevel(seedExtra);   // la grande carte
   L.mode = "corridor";
+  L.explore = false;
   CFG.K = 4.2;                               // zoom des niveaux couloir
   const S = levelSpec(n);
   const rng = mulberry32(1337 + n * 7919 + (seedExtra | 0) * 104729);
@@ -498,6 +499,7 @@ function sunCycle(t, dayLength, night) {
    passe ; le mouillage est au large, de l'autre côté. Zoom arrière.        */
 function buildArchipelagoLevel(seedExtra) {
   L.mode = "arch";
+  L.explore = true;                          // monde seul : pas de cata, pas de HUD
   L.n = 0; L.storm = false; L.night = false;
   L.len = 2600; L.width = 2600;
   L.dayLength = 7200; L.time = 0; L.sun = 0.35; L.nightFlashed = true;

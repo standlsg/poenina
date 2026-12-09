@@ -6,7 +6,7 @@
 const SAVE_KEY = "poenina.best";
 
 const Game = {
-  state: "title",            // title | loading | brief | play | pause | dead | win | done
+  state: "title",            // title | loading | brief | play | pause | dead | win | done | explore
   msg: null, msgT: 0,
   best: 1, seedBump: 0,
   deadT: 0, winT: 0,
@@ -44,10 +44,12 @@ const Game = {
     resetBoat();
     parts.length = 0;
     resetRain();
-    cam.x = B.x; cam.y = B.y; cam.shake = 0;
+    cam.x = n === 0 ? L.start.x : B.x;       // niveau 0 : on observe depuis le lagon
+    cam.y = n === 0 ? L.start.y : B.y;
+    cam.shake = 0;
     initCurrentParticles();
     this.msg = null; this.msgT = 0;
-    this.state = "brief";
+    this.state = n === 0 ? "explore" : "brief";   // niveau 0 : le monde seul, caméra libre
   },
   play() {
     this.state = "play";
@@ -194,6 +196,12 @@ function onKey(e, down) {
     if (e.code === "Space" || e.code === "Enter" || e.key === "Escape" || k === "p") { e.preventDefault(); Game.toggleMap(); }
     return;
   }
+  if (Game.state === "explore") {
+    // mode création : seules les flèches (caméra, gérées plus haut) et
+    // ÉCHAP (retour au titre) ont un effet ; la molette zoome (wheel ci-dessus)
+    if (e.key === "Escape") Game.state = "title";
+    return;
+  }
   if (k === "0" && Game.state === "title") { Game.seedBump = 0; Game.goLevel(0); }
   if (e.code === "Space" || e.key === " " || e.key === "Spacebar") { e.preventDefault(); Game.confirm(); }
   if (k === "r" && (Game.state === "play" || Game.state === "dead" || Game.state === "pause")) Game.retry();
@@ -208,7 +216,7 @@ window.addEventListener("blur", () => { for (const k in Input) Input[k] = 0; });
 /* zoom à la molette : on peut se rapprocher du cata (K max = niveaux couloir)
    ou s'éloigner pour voir plus de la grande carte (niveau 0) */
 window.addEventListener("wheel", (e) => {
-  if (Game.state !== "play" && Game.state !== "pause" && Game.state !== "map") return;
+  if (Game.state !== "play" && Game.state !== "pause" && Game.state !== "map" && Game.state !== "explore") return;
   const f = e.deltaY > 0 ? 1 / 1.18 : 1.18;
   CFG.K = clamp(CFG.K * f, 1.2, 4.2);
 }, { passive: true });
@@ -410,6 +418,26 @@ function frame(now) {
     updateBird(dt);
   }
   else if (st === "brief") { updateFauna(dt, 0); updateFishers(dt, 0); }
+  else if (st === "explore") {
+    /* Niveau 0 "création" : le monde seul (archipel, décor, faune), sans
+       cata ni HUD. La caméra se déplace aux flèches — temporaire, pour
+       observer le monde pendant sa construction ; le zoom reste à la molette. */
+    L.time += dt;
+    L.sun = sunCycle(L.time, L.dayLength, L.night);
+    SUN = sunParams(L.sun);
+    updateFauna(dt, L.time);
+    updateCurrentParticles(dt, L.time);
+    updateEddies(dt, L.time);
+    updateParts(dt);
+    updateBird(dt);
+    updateRain(dt);
+    const sp = 520 / CFG.K;                  // vitesse écran constante (px/s -> m/s)
+    const ax = (Input.right ? 1 : 0) - (Input.left ? 1 : 0);
+    const ay = (Input.up ? 1 : 0) - (Input.down ? 1 : 0);
+    cam.x = clamp(cam.x + ax * sp * dt, L.bx0 - 80, L.bx1 + 80);
+    cam.y = clamp(cam.y + ay * sp * dt, L.by0 - 80, L.by1 + 80);
+    cam.shake = 0; SHX = 0; SHY = 0;
+  }
 
   /* ------------------------------ caméra ------------------------------ */
   if (st === "play" || st === "dead" || st === "win" || st === "pause" || st === "brief") {
@@ -435,6 +463,11 @@ function frame(now) {
     drawWorld(Snd.__t);
     drawHUD(Snd.__t);
     MapUI.draw(Snd.__t);
+    requestAnimationFrame(frame);
+    return;
+  }
+  if (st === "explore") {
+    drawWorld(Snd.__t);                      // monde seul : pas de HUD, pas de minimap
     requestAnimationFrame(frame);
     return;
   }

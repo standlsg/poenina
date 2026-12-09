@@ -1627,17 +1627,19 @@ function drawWorld(t) {
   drawCoralFoam(t);
   drawWrecks(t);
   drawAnchorage(t);
-  drawWake();
-  drawSinkEffect(t);
-  drawFishers(t);
-  drawBoat(t);
+  if (!L.explore) {           // mode explore (niveau 0) : pas de cata à l'écran
+    drawWake();
+    drawSinkEffect(t);
+    drawFishers(t);
+    drawBoat(t);
+  }
   drawParts();
   applyLight();
-  drawNavLights();
+  if (!L.explore) drawNavLights();
   drawBird(t);
   drawRain(t);
   // coup au but : l'écran encaisse
-  if (B.hitFlash > 0) {
+  if (!L.explore && B.hitFlash > 0) {
     ctx.fillStyle = "rgba(255,96,74," + (0.34 * B.hitFlash) + ")";
     ctx.fillRect(0, 0, W, H);
   }
