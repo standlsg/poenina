@@ -4,17 +4,33 @@
    ========================================================================== */
 
 /* ------------------------- recopie du décor ---------------------------- */
-function blit(img, offx, offy) {
+/* Recopie les tuiles visibles d'une couche du décor (water/land/shade).
+   Même calcul que l'ancienne recopie globale, découpé par tuile : le
+   rendu est identique, la mémoire devient constante.                    */
+function blitTiles(layer, offx, offy) {
   const T = CFG.TPM;
   const u0 = (wX(0) - L.bx0) * T, v0 = (L.by1 - wY(0)) * T;
   const iu = Math.floor(u0), iv = Math.floor(v0);
   let su = iu, sv = iv, sw = Math.ceil(W / 2) + 2, sh = Math.ceil(H / 2) + 2;
   let dx = -(u0 - iu) * 2 + (offx || 0), dy = -(v0 - iv) * 2 + (offy || 0);
+  const tw = World.texW(), th = World.texH();
   if (su < 0) { dx += -su * 2; sw += su; su = 0; }
   if (sv < 0) { dy += -sv * 2; sh += sv; sv = 0; }
-  if (su + sw > img.width) sw = img.width - su;
-  if (sv + sh > img.height) sh = img.height - sv;
-  if (sw > 0 && sh > 0) ctx.drawImage(img, su, sv, sw, sh, dx, dy, sw * 2, sh * 2);
+  if (su + sw > tw) sw = tw - su;
+  if (sv + sh > th) sh = th - sv;
+  if (sw <= 0 || sh <= 0) return;
+  const TS = World.TILE_TEX;
+  const tx0 = Math.floor(su / TS), tx1 = Math.floor((su + sw - 1) / TS);
+  const ty0 = Math.floor(sv / TS), ty1 = Math.floor((sv + sh - 1) / TS);
+  for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
+    const t = World.tiles.get(tx + "," + ty);
+    if (!t) continue;
+    const ax = Math.max(su, tx * TS), ay = Math.max(sv, ty * TS);
+    const bx = Math.min(su + sw, (tx + 1) * TS), by = Math.min(sv + sh, (ty + 1) * TS);
+    if (bx <= ax || by <= ay) continue;
+    ctx.drawImage(t[layer], ax - tx * TS, ay - ty * TS, bx - ax, by - ay,
+      dx + (ax - su) * 2, dy + (ay - sv) * 2, (bx - ax) * 2, (by - ay) * 2);
+  }
 }
 
 /* --------------------------- caustiques -------------------------------- */
@@ -138,25 +154,8 @@ function drawEddies(t) {
     ctx.stroke();
   }
 }
-function drawWindRipples(t) {
-  const wdx = -Math.cos(L.windFrom), wdy = -Math.sin(L.windFrom);
-  // tempête : le lagon entier est ridé — crêtes serrées, longues, plus blanches
-  const stormy = !!L.storm;
-  ctx.strokeStyle = rgba(P.foam, stormy ? 0.26 : 0.13); ctx.lineWidth = 1;
-  ctx.beginPath();
-  const step = stormy ? 7 : 13, n = stormy ? 0.05 : 0.5;
-  const i0 = Math.floor((cam.x - W / CFG.K / 2) / step) - 1, i1 = Math.ceil((cam.x + W / CFG.K / 2) / step) + 1;
-  const j0 = Math.floor((cam.y - H / CFG.K / 2) / step) - 1, j1 = Math.ceil((cam.y + H / CFG.K / 2) / step) + 1;
-  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-    const bx = i * step + ((j & 1) ? step * 0.5 : 0) + Math.sin(j * 1.7) * 2;
-    const by = j * step + Math.sin(i * 2.1) * 2;
-    if (Math.sin(bx * 0.27 + by * 0.19 + t * 1.3) < n) continue;
-    const rl = stormy ? 5.4 : 3.6;
-    ctx.moveTo(sX(bx), sY(by));
-    ctx.lineTo(sX(bx + wdx * rl), sY(by + wdy * rl));
-  }
-  ctx.stroke();
-}
+/* Les hachures de vent sur grille régulière (drawWindRipples) ont été
+   retirées : elles dessinaient un quadrillage régulier sur l'eau.        */
 function drawSparkles(t) {
   ctx.fillStyle = rgba(P.foam, 0.75);
   const step = 9;
@@ -174,35 +173,47 @@ function drawSparkles(t) {
 
 
 /* ------------------------------ écume ---------------------------------- */
-function foamLine(xf, t, amp, freq, spd, width, alpha) {
-  const y0 = cam.y - H / CFG.K * 0.6, y1 = cam.y + H / CFG.K * 0.6;
+/* Plage de s visible à l'écran, en coordonnées LOCALES du chenal */
+function visibleS(margin) {
+  const cs = [L.toLocal(wX(0), wY(0)), L.toLocal(wX(W), wY(0)),
+    L.toLocal(wX(0), wY(H)), L.toLocal(wX(W), wY(H))];
+  let s0 = Infinity, s1 = -Infinity;
+  for (const c of cs) { s0 = Math.min(s0, c.s); s1 = Math.max(s1, c.s); }
+  return [s0 - (margin || 6), s1 + (margin || 6)];
+}
+/* Ligne d'écume le long du chenal : wf(s) -> w local ; projetée en monde. */
+function foamLine(wf, t, amp, freq, spd, width, alpha) {
+  const [s0, s1] = visibleS(8);
   ctx.strokeStyle = rgba(P.foam, alpha); ctx.lineWidth = width;
   ctx.lineCap = "round"; ctx.beginPath();
-  for (let y = y0; y <= y1; y += 3) {
-    const x = xf(y) + amp * Math.sin(y * freq + t * spd) + amp * 0.5 * Math.sin(y * freq * 2.7 - t * spd * 0.7);
-    const px = sX(x), py = sY(y);
-    y === y0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+  for (let s = s0; s <= s1; s += 3) {
+    const w = wf(s) + amp * Math.sin(s * freq + t * spd) + amp * 0.5 * Math.sin(s * freq * 2.7 - t * spd * 0.7);
+    const p = L.toWorld(w, s);
+    const px = sX(p.x), py = sY(p.y);
+    s === s0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
   }
   ctx.stroke(); ctx.lineCap = "butt";
 }
 function drawShoreFoam(t) {
-  foamLine(y => L.shoreX(y) + 1.0, t, 1.3, 0.16, 1.7, 2.2, 0.75);
-  foamLine(y => L.shoreX(y) + 3.2, t, 1.8, 0.11, 1.1, 1.2, 0.3);
+  if (L.mode === "arch") return;          // pas de côte "chenal" sur la grande carte
+  foamLine(s => L.shore(s) + 1.0, t, 1.3, 0.16, 1.7, 2.2, 0.75);
+  foamLine(s => L.shore(s) + 3.2, t, 1.8, 0.11, 1.1, 1.2, 0.3);
 }
 function drawReefFoam(t) {
+  if (L.mode === "arch") return;
   // tempête : la barrière encaisse la houle — bourrelet épais, paquets de
   // mer plus gros et plus fréquents, embruns qui volent vers le lagon.
   if (L.storm) {
-    foamLine(y => L.reefX(y) - 5.0, t, 3.2, 0.15, 3.0, 8.5, 0.62);
-    foamLine(y => L.reefX(y) - 2.0, t, 2.6, 0.24, 3.8, 3.6, 0.95);
-    const y0 = cam.y - H / CFG.K * 0.6, y1 = cam.y + H / CFG.K * 0.6;
-    for (let y = Math.floor(y0 / 6) * 6; y <= y1; y += 6) {
-      const ph = Math.sin(y * 0.31 + t * 2.6) * Math.sin(y * 0.11 - t * 1.3);
+    foamLine(s => L.reef(s) - 5.0, t, 3.2, 0.15, 3.0, 8.5, 0.62);
+    foamLine(s => L.reef(s) - 2.0, t, 2.6, 0.24, 3.8, 3.6, 0.95);
+    const [s0, s1] = visibleS(8);
+    for (let s = Math.floor(s0 / 6) * 6; s <= s1; s += 6) {
+      const ph = Math.sin(s * 0.31 + t * 2.6) * Math.sin(s * 0.11 - t * 1.3);
       if (ph < 0.15) continue;
       // paquets de mer : écume blanche projetée au-dessus du bourrelet
-      const x = L.reefX(y) - 2 - ph * 4;
+      const p = L.toWorld(L.reef(s) - 2 - ph * 4, s);
       ctx.fillStyle = rgba(P.foam, ph * 0.9);
-      ctx.beginPath(); ctx.ellipse(sX(x), sY(y), 11 * ph, 4.2 * ph, 0, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(sX(p.x), sY(p.y), 11 * ph, 4.2 * ph, 0, 0, TAU); ctx.fill();
       // embruns : traînées d'écume arrachées par le vent, vers l'intérieur
       if (ph > 0.62) {
         const wx = -Math.cos(L.windFrom), wy = -Math.sin(L.windFrom);
@@ -210,28 +221,28 @@ function drawReefFoam(t) {
         ctx.strokeStyle = rgba(P.foam, (ph - 0.62) * 1.2);
         ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.moveTo(sX(x), sY(y));
-        ctx.lineTo(sX(x + wx * len), sY(y + wy * len));
+        ctx.moveTo(sX(p.x), sY(p.y));
+        ctx.lineTo(sX(p.x + wx * len), sY(p.y + wy * len));
         ctx.stroke();
       }
     }
     return;
   }
   // le récif brise : bourrelet épais + paquets de mer
-  foamLine(y => L.reefX(y) - 3.5, t, 1.6, 0.13, 2.1, 5.5, 0.45);
-  foamLine(y => L.reefX(y) - 2.0, t, 2.1, 0.21, 2.6, 2.4, 0.9);
-  const y0 = cam.y - H / CFG.K * 0.6, y1 = cam.y + H / CFG.K * 0.6;
-  for (let y = Math.floor(y0 / 9) * 9; y <= y1; y += 9) {
-    const ph = Math.sin(y * 0.31 + t * 1.9);
+  foamLine(s => L.reef(s) - 3.5, t, 1.6, 0.13, 2.1, 5.5, 0.45);
+  foamLine(s => L.reef(s) - 2.0, t, 2.1, 0.21, 2.6, 2.4, 0.9);
+  const [s0, s1] = visibleS(8);
+  for (let s = Math.floor(s0 / 9) * 9; s <= s1; s += 9) {
+    const ph = Math.sin(s * 0.31 + t * 1.9);
     if (ph < 0.55) continue;
-    const x = L.reefX(y) - 1 - ph * 3;
+    const p = L.toWorld(L.reef(s) - 1 - ph * 3, s);
     ctx.fillStyle = rgba(P.foam, (ph - 0.55) * 1.6);
-    ctx.beginPath(); ctx.ellipse(sX(x), sY(y), 9 * ph, 3.4 * ph, 0, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(sX(p.x), sY(p.y), 9 * ph, 3.4 * ph, 0, 0, TAU); ctx.fill();
   }
   // houle du large
   ctx.strokeStyle = rgba(mixRGB(P.foam, P.ocean, 0.4), 0.4); ctx.lineWidth = 1;
   for (let k = 0; k < 4; k++)
-    foamLine(y => L.reefX(y) + 10 + k * 8, t, 2.4, 0.06, 0.8 + k * 0.1, 1, 0.22);
+    foamLine(s => L.reef(s) + 10 + k * 8, t, 2.4, 0.06, 0.8 + k * 0.1, 1, 0.22);
 }
 function drawCoralFoam(t) {
   for (const p of L.pat) {
@@ -242,6 +253,26 @@ function drawCoralFoam(t) {
     ctx.beginPath();
     ctx.ellipse(sX(p.x), sY(p.y), p.r * CFG.K * 0.72 * w, p.r * CFG.K * 0.72 * w, 0, 0, TAU);
     ctx.stroke();
+  }
+}
+
+/* ------------------------------ épaves --------------------------------- */
+function drawWrecks(t) {
+  if (!L.wrecks) return;
+  for (const w of L.wrecks) {
+    if (!onScreen(w.x, w.y, w.r * CFG.K + 40)) continue;
+    ctx.save(); ctx.translate(sX(w.x), sY(w.y)); ctx.rotate(-w.a); ctx.scale(CFG.K, CFG.K);
+    // ombre
+    ctx.fillStyle = "rgba(8,24,34,0.35)";
+    ctx.beginPath(); ctx.ellipse(1.2, 1.6, w.r * 0.66, w.r * 0.3, 0, 0, TAU); ctx.fill();
+    // coque sombre
+    ctx.fillStyle = "rgba(24,38,48,0.95)";
+    ctx.beginPath(); ctx.ellipse(0, 0, w.r * 0.62, w.r * 0.26, 0, 0, TAU); ctx.fill();
+    ctx.strokeStyle = rgba(P.line, 0.85); ctx.lineWidth = 0.28; ctx.stroke();
+    // pont/cabine rouillé
+    ctx.fillStyle = "rgba(122,96,72,0.9)";
+    ctx.fillRect(-w.r * 0.28, -w.r * 0.12, w.r * 0.5, w.r * 0.24);
+    ctx.restore();
   }
 }
 
@@ -530,6 +561,20 @@ function drawFauna(t) {
       ctx.beginPath(); ctx.arc(1.45, 0, 0.1, 0, TAU); ctx.fill();
       ctx.beginPath(); ctx.arc(1.9, 0.3, 0.1, 0, TAU); ctx.arc(1.9, -0.3, 0.1, 0, TAU); ctx.fill();
       if (jumping && jz < 0.35 && Math.random() < 0.5) spawnSpray(f.x, f.y, 2);
+    }
+    else if (f.kind === "baleine") {
+      /* baleine : gros corps sombre bleuté, caudale lente */
+      const fl = 1 + 0.25 * Math.sin(f.ph * 0.7);
+      ctx.fillStyle = tn([52, 74, 104]);
+      ctx.beginPath(); ctx.ellipse(0, 0, 3.4, 1.15, 0, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-3.2, 0);
+      ctx.quadraticCurveTo(-4.4, fl * 0.5, -5.0, fl);
+      ctx.quadraticCurveTo(-4.3, 0, -5.0, -fl);
+      ctx.quadraticCurveTo(-4.4, -fl * 0.5, -3.2, 0);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = tn([70, 96, 128]);
+      ctx.beginPath(); ctx.ellipse(0.4, -0.35, 2.4, 0.5, 0, 0, TAU); ctx.fill();
     }
     ctx.lineCap = "butt";
     ctx.restore();
@@ -1133,7 +1178,7 @@ function applyLight() {
     ctx.globalCompositeOperation = "saturation";
     const dg = ctx.createRadialGradient(px, py, HR, px, py, HR * 2.6);
     dg.addColorStop(0, "rgba(128,128,128," + (0.40 * nt) + ")");
-    dg.addColorStop(1, "rgba(128,128,128," + (0.82 * nt) + ")");
+    dg.addColorStop(1, "rgba(128,128,128," + (0.74 * nt) + ")");
     ctx.fillStyle = dg;
     ctx.fillRect(0, 0, W, H);
     ctx.globalCompositeOperation = "source-over";
@@ -1155,8 +1200,8 @@ function applyLight() {
     // 'lighter', donc elle n'est pas sacrifiée.
     const g = ctx.createRadialGradient(px, py, 0, px, py, HR * 2.4);
     g.addColorStop(0, "rgba(3,6,18,0)");
-    g.addColorStop(0.42, "rgba(2,5,15," + (0.30 * nt) + ")");
-    g.addColorStop(1, "rgba(2,5,15," + (1.12 * nt) + ")");
+    g.addColorStop(0.42, "rgba(2,5,15," + (0.26 * nt) + ")");
+    g.addColorStop(1, "rgba(2,5,15," + (0.92 * nt) + ")");
     ctx.save();
     beginExcludeCone();
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
@@ -1173,8 +1218,8 @@ function applyLight() {
     cg.addColorStop(0, "rgba(4,10,26," + (0.10 * nt) + ")");
     cg.addColorStop(0.35, "rgba(4,10,26," + (0.22 * nt) + ")");
     cg.addColorStop(0.6, "rgba(4,10,26," + (0.50 * nt) + ")");
-    cg.addColorStop(0.85, "rgba(3,8,20," + (0.95 * nt) + ")");
-    cg.addColorStop(1, "rgba(2,5,15," + (1.12 * nt) + ")");
+    cg.addColorStop(0.85, "rgba(3,8,20," + (0.85 * nt) + ")");
+    cg.addColorStop(1, "rgba(2,5,15," + (0.92 * nt) + ")");
     ctx.fillStyle = cg; ctx.fillRect(0, 0, W, H);
     ctx.restore();
   } else if (L.sun > 0.5) {
@@ -1568,30 +1613,33 @@ function drawRain(t) {
 /* --------------------------- image complète ---------------------------- */
 function drawWorld(t) {
   ctx.fillStyle = rgbStr(P.oceanDk); ctx.fillRect(0, 0, W, H);
-  blit(TER.water, 0, 0);
+  World.ensure(cam.x, cam.y, W, H);
+  blitTiles("water", 0, 0);
   drawCaustics(t);
   drawCurrents(t);
-  drawWindRipples(t);
   drawSparkles(t);
   drawFauna(t);
   drawCrabs(t);
-  blit(TER.shade, 4, 5);
-  blit(TER.land, 0, 0);
+  blitTiles("shade", 4, 5);
+  blitTiles("land", 0, 0);
   drawShoreFoam(t);
   drawReefFoam(t);
   drawCoralFoam(t);
+  drawWrecks(t);
   drawAnchorage(t);
-  drawWake();
-  drawSinkEffect(t);
-  drawFishers(t);
-  drawBoat(t);
+  if (!L.explore) {           // mode explore (niveau 0) : pas de cata à l'écran
+    drawWake();
+    drawSinkEffect(t);
+    drawFishers(t);
+    drawBoat(t);
+  }
   drawParts();
   applyLight();
-  drawNavLights();
+  if (!L.explore) drawNavLights();
   drawBird(t);
   drawRain(t);
   // coup au but : l'écran encaisse
-  if (B.hitFlash > 0) {
+  if (!L.explore && B.hitFlash > 0) {
     ctx.fillStyle = "rgba(255,96,74," + (0.34 * B.hitFlash) + ")";
     ctx.fillRect(0, 0, W, H);
   }

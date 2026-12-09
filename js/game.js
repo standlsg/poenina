@@ -6,7 +6,7 @@
 const SAVE_KEY = "poenina.best";
 
 const Game = {
-  state: "title",            // title | loading | brief | play | pause | dead | win | done
+  state: "title",            // title | loading | brief | play | pause | dead | win | done | explore
   msg: null, msgT: 0,
   best: 1, seedBump: 0,
   deadT: 0, winT: 0,
@@ -25,7 +25,7 @@ const Game = {
     resize();
     initCaustics();
     buildLevel(1, 0);
-    bakeTerrain();
+    World.reset();
     resetBoat();
     cam.x = B.x; cam.y = B.y;
     initCurrentParticles();
@@ -39,14 +39,17 @@ const Game = {
   doLoad() {
     const n = this.pending;
     buildLevel(n, this.seedBump);
-    bakeTerrain();
+    World.reset();
+    MapUI.reset();
     resetBoat();
     parts.length = 0;
     resetRain();
-    cam.x = B.x; cam.y = B.y; cam.shake = 0;
+    cam.x = n === 0 ? L.start.x : B.x;       // niveau 0 : on observe depuis le lagon
+    cam.y = n === 0 ? L.start.y : B.y;
+    cam.shake = 0;
     initCurrentParticles();
     this.msg = null; this.msgT = 0;
-    this.state = "brief";
+    this.state = n === 0 ? "explore" : "brief";   // niveau 0 : le monde seul, caméra libre
   },
   play() {
     this.state = "play";
@@ -126,6 +129,12 @@ const Game = {
     if (this.state === "pause") { Snd.stopMusic(); Snd.setEngine(0, 0); Snd.setStorm(0); }
     else { Snd.startMusic(); for (const k in Input) Input[k] = 0; }
   },
+  mapPrev: "play",
+  /* grande carte "papier" : ouverte par double-clic sur la minimap */
+  toggleMap() {
+    if (this.state === "map") this.state = this.mapPrev === "map" ? "play" : this.mapPrev;
+    else if (this.state === "play" || this.state === "pause") { this.mapPrev = this.state; this.state = "map"; }
+  },
   newGame() {
     this.seedBump = 0;
     this.goLevel(1);
@@ -183,6 +192,17 @@ function onKey(e, down) {
   if (!down) return;
   cheatKey(e);
   const k = (e.key || "").toLowerCase();
+  if (Game.state === "map") {
+    if (e.code === "Space" || e.code === "Enter" || e.key === "Escape" || k === "p") { e.preventDefault(); Game.toggleMap(); }
+    return;
+  }
+  if (Game.state === "explore") {
+    // mode création : seules les flèches (caméra, gérées plus haut) et
+    // ÉCHAP (retour au titre) ont un effet ; la molette zoome (wheel ci-dessus)
+    if (e.key === "Escape") Game.state = "title";
+    return;
+  }
+  if (k === "0" && Game.state === "title") { Game.seedBump = 0; Game.goLevel(0); }
   if (e.code === "Space" || e.key === " " || e.key === "Spacebar") { e.preventDefault(); Game.confirm(); }
   if (k === "r" && (Game.state === "play" || Game.state === "dead" || Game.state === "pause")) Game.retry();
   if (k === "p" || e.code === "Escape" || e.key === "Escape") { e.preventDefault(); Game.togglePause(); }
@@ -193,10 +213,39 @@ function onKey(e, down) {
 window.addEventListener("keydown", e => onKey(e, true));
 window.addEventListener("keyup", e => onKey(e, false));
 window.addEventListener("blur", () => { for (const k in Input) Input[k] = 0; });
-cv.addEventListener("pointerdown", () => {
+/* zoom à la molette : on peut se rapprocher du cata (K max = niveaux couloir)
+   ou s'éloigner pour voir plus de la grande carte (niveau 0) */
+window.addEventListener("wheel", (e) => {
+  if (Game.state !== "play" && Game.state !== "pause" && Game.state !== "map" && Game.state !== "explore") return;
+  const f = e.deltaY > 0 ? 1 / 1.18 : 1.18;
+  const K0 = CFG.K, K1 = clamp(CFG.K * f, 1.2, 4.2);
+  if (K1 === K0) return;
+  /* zoom centré sur le pointeur : le point du monde sous la souris reste
+     fixe à l'écran (comportement standard d'une carte)                     */
+  const r = cv.getBoundingClientRect();
+  const mx = (e.clientX - r.left) * (W / r.width), my = (e.clientY - r.top) * (H / r.height);
+  const wx = cam.x + (mx - W / 2) / K0, wy = cam.y - (my - H / 2) / K0;
+  CFG.K = K1;
+  cam.x = wx - (mx - W / 2) / K1;
+  cam.y = wy + (my - H / 2) / K1;
+}, { passive: true });
+/* double-clic sur la minimap -> grande carte (dblclick est fiable partout,
+   e.detail sur pointerdown ne l'est pas sur tous les navigateurs) */
+function openMapIfOnMinimap(clientX, clientY) {
+  if (Game.state !== "play" && Game.state !== "pause" && Game.state !== "map") return false;
+  const r = cv.getBoundingClientRect();
+  const px = (clientX - r.left) * (W / r.width), py = (clientY - r.top) * (H / r.height);
+  if (px >= MINIMAP.x && px <= MINIMAP.x + MINIMAP.w && py >= MINIMAP.y && py <= MINIMAP.y + MINIMAP.h) {
+    Game.toggleMap(); return true;
+  }
+  return false;
+}
+cv.addEventListener("pointerdown", (e) => {
   Snd.init();
+  if (e.detail === 2 && openMapIfOnMinimap(e.clientX, e.clientY)) return;
   if (Game.state === "title" || Game.state === "brief") Game.confirm();
 });
+cv.addEventListener("dblclick", (e) => { openMapIfOnMinimap(e.clientX, e.clientY); });
 
 /* ------------------------------ boucle --------------------------------- */
 let last = performance.now();
@@ -215,11 +264,10 @@ function frame(now) {
     B.steer += (s - B.steer) * Math.min(1, dt * 6);
 
     L.time += dt;
-    /* La nuit n'est plus une fin de partie : c'est un durcissement. On perd
-       les couleurs et la vue porte à peine plus loin que le bateau.      */
-    L.sun = L.night
-      ? NIGHT_SUN + (1 - NIGHT_SUN) * clamp(L.time / L.dayLength, 0, 1)
-      : clamp(L.time / L.dayLength, 0, 1);
+    /* Cycle jour/nuit en BALLANCIER : L.sun oscille 0 -> 1 -> 0 -> 1…
+       Atteinte la nuit noire, le jour revient doucement, et inversement.
+       La nuit reste un durcissement (couleurs perdues, vue réduite).      */
+    L.sun = sunCycle(L.time, L.dayLength, L.night);
     SUN = sunParams(L.sun);
     // ---- vent : brise de mer -> tombée du soir -> brise de terre ----
     // Le soleil ne se lève jamais : L.sun ne fait que monter vers la nuit.
@@ -278,6 +326,8 @@ function frame(now) {
       Game.flash("LA NUIT EST TOMBÉE — ON NAVIGUE À LA CARTE", 4);
       Snd.sBeep(false);
     }
+    // balancier : quand le jour revient, on réarme l'annonce de nuit
+    if (L.nightFlashed && L.sun < 0.85) L.nightFlashed = false;
 
     updateBoat(dt, L.time);
     updateFauna(dt, L.time);
@@ -317,7 +367,7 @@ function frame(now) {
 
     const running = B.engineOn && B.engineDead === 0 && B.starting <= 0;
     Snd.setEngine(running ? 0.55 + 0.45 * Math.abs(B.thr) : 0, running ? clamp(Math.abs(B.thr), 0, 1) : 0);
-    Snd.setSurf(clamp(1.25 - (L.reefX(B.y) - B.x) / 55, 0.15, 1.25));
+    Snd.setSurf(clamp(1.25 - L.reefGap(B.x, B.y) / 55, 0.15, 1.25));
     Snd.intensity = (B.engineDead > 0) ? 0.5 : (L.n >= 3 ? 2 : 1);
 
     // vapeur au capot moteur quand ça cuit vraiment
@@ -377,6 +427,26 @@ function frame(now) {
     updateBird(dt);
   }
   else if (st === "brief") { updateFauna(dt, 0); updateFishers(dt, 0); }
+  else if (st === "explore") {
+    /* Niveau 0 "création" : le monde seul (archipel, décor, faune), sans
+       cata ni HUD. La caméra se déplace aux flèches — temporaire, pour
+       observer le monde pendant sa construction ; le zoom reste à la molette. */
+    L.time += dt;
+    L.sun = sunCycle(L.time, L.dayLength, L.night);
+    SUN = sunParams(L.sun);
+    updateFauna(dt, L.time);
+    updateCurrentParticles(dt, L.time);
+    updateEddies(dt, L.time);
+    updateParts(dt);
+    updateBird(dt);
+    updateRain(dt);
+    const sp = 520 / CFG.K;                  // vitesse écran constante (px/s -> m/s)
+    const ax = (Input.right ? 1 : 0) - (Input.left ? 1 : 0);
+    const ay = (Input.up ? 1 : 0) - (Input.down ? 1 : 0);
+    cam.x = clamp(cam.x + ax * sp * dt, L.bx0 - 80, L.bx1 + 80);
+    cam.y = clamp(cam.y + ay * sp * dt, L.by0 - 80, L.by1 + 80);
+    cam.shake = 0; SHX = 0; SHY = 0;
+  }
 
   /* ------------------------------ caméra ------------------------------ */
   if (st === "play" || st === "dead" || st === "win" || st === "pause" || st === "brief") {
@@ -398,6 +468,18 @@ function frame(now) {
     requestAnimationFrame(() => { Game.doLoad(); last = performance.now(); requestAnimationFrame(frame); });
     return;
   }
+  if (st === "map") {
+    drawWorld(Snd.__t);
+    drawHUD(Snd.__t);
+    MapUI.draw(Snd.__t);
+    requestAnimationFrame(frame);
+    return;
+  }
+  if (st === "explore") {
+    drawWorld(Snd.__t);                      // monde seul : pas de HUD, pas de minimap
+    requestAnimationFrame(frame);
+    return;
+  }
 
   drawWorld(Snd.__t);
   drawHUD(Snd.__t);
@@ -413,3 +495,17 @@ function frame(now) {
 
 Game.boot();
 requestAnimationFrame(frame);
+
+/* handle de debug : vérif rapide sans outil externe */
+window.__poenina = {
+  Game, L, B, World, probe, pathExists,
+  check() {
+    try {
+      return {
+        ok: pathExists() && World.tiles.size >= 0 && World.islands.length > 0,
+        path: pathExists(), tiles: World.tiles.size,
+        islands: World.islands.length, level: L.n
+      };
+    } catch (e) { return { ok: false, err: String(e) }; }
+  }
+};

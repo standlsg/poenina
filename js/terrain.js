@@ -1,19 +1,22 @@
 "use strict";
 /* ==========================================================================
    POE NINA — cuisson du décor
-   Le lagon est statique : on le peint une fois par niveau dans trois
+   Le monde est statique : on le peint par tuiles (voir World) dans trois
    tampons (eau, ombre portée, terre émergée). Chaque image se contente
-   ensuite de recopier la portion visible, ce qui laisse tout le budget
-   au vivant : caustiques, écume, courants, faune, bateau.
+   ensuite de recopier les tuiles visibles, ce qui laisse tout le budget
+   au vivant : caustiques, écume, courants, faune, bateau — et la mémoire
+   reste constante quelle que soit la taille du monde.
    ========================================================================== */
 
-const TER = { water: null, land: null, shade: null, w: 0, h: 0 };
-
-/* texel <-> monde */
+/* texel <-> monde (coordonnées globales, partagées par toutes les tuiles) */
 const tX = x => (x - L.bx0) * CFG.TPM;
 const tY = y => (L.by1 - y) * CFG.TPM;
 
 const C_WATER = 0, C_CORAL = 1, C_REEF = 2, C_DRY = 3, C_VEG = 4, C_OCEAN = 5;
+/* probeLocal renvoie la numérotation K_* de level.js (K_SAND = 3 = fond de
+   lagon sableux) : à traduire en C_* pour la couleur, sinon le lagon entier
+   serait peint couleur sable (C_DRY).                                    */
+const K2C = [C_WATER, C_CORAL, C_REEF, C_WATER, C_DRY, C_VEG, C_OCEAN];
 
 function mkCanvas(w, h) {
   const c = document.createElement("canvas"); c.width = w; c.height = h;
@@ -21,16 +24,23 @@ function mkCanvas(w, h) {
   return { c, g };
 }
 
-function bakeTerrain() {
-  const TPM = CFG.TPM;
-  const w = TER.w = Math.ceil((L.bx1 - L.bx0) * TPM);
-  const h = TER.h = Math.ceil((L.by1 - L.by0) * TPM);
-
-  const wat = mkCanvas(w, h), lnd = mkCanvas(w, h), shd = mkCanvas(w, h);
-  const iw = wat.g.createImageData(w, h), il = lnd.g.createImageData(w, h);
+/* Une tuile du monde, cuite à la demande (voir World.ensure). Le texel
+   global (gi, gj) est peint en (gi - gx0, gj - gy0) dans les tampons de la
+   tuile ; un halo d'un texel autour de la tuile permet de calculer les
+   liserés de bord exactement comme le faisait la cuisson globale.        */
+function bakeTile(tx, ty) {
+  const TPM = CFG.TPM, TS = World.TILE_TEX;
+  const tw = World.texW(), th = World.texH();
+  const gx0 = tx * TS, gy0 = ty * TS;
+  const gw = Math.min(TS, tw - gx0), gh = Math.min(TS, th - gy0);
+  const W2 = gw + 2, H2 = gh + 2;
+  const wat = mkCanvas(gw, gh), lnd = mkCanvas(gw, gh), shd = mkCanvas(gw, gh);
+  const iw = wat.g.createImageData(gw, gh), il = lnd.g.createImageData(gw, gh);
   const dw = iw.data, dl = il.data;
-  const cls = new Uint8Array(w * h);
-  const dep = new Float32Array(w * h);
+  const cls = new Uint8Array(W2 * H2);
+  const dep = new Float32Array(W2 * H2);
+  const sil = new Uint8Array(W2 * H2);
+  const hid = (i, j) => j * W2 + i;
 
   const bandCol = BANDS.map(b => b.c);
   const coralMix = bandCol.map(c => mixRGB(c, P.coral, 0.62));
@@ -38,40 +48,21 @@ function bakeTerrain() {
   const reefMix = bandCol.map(c => mixRGB(c, mixRGB(P.coral, P.coralDk, 0.35), 0.66));
 
   /* ---------------- passe 1 : couleur de chaque texel ------------------ */
-  for (let j = 0; j < h; j++) {
-    const y = L.by1 - (j + 0.5) / TPM;
-    const shore = L.shoreX(y), reef = L.reefX(y);
-    const shapes = shapesAt(y);
-    for (let i = 0; i < w; i++) {
-      const x = L.bx0 + (i + 0.5) / TPM;
-      const id = j * w + i;
+  for (let j = 0; j < H2; j++) {
+    const gj = clamp(gy0 - 1 + j, 0, th - 1);
+    const y = L.by1 - (gj + 0.5) / TPM;
+    for (let i = 0; i < W2; i++) {
+      const gi = clamp(gx0 - 1 + i, 0, tw - 1);
+      const x = L.bx0 + (gi + 0.5) / TPM;
+      const id = hid(i, j);
 
-      /* --- sondage en ligne (copie de probe(), sans allocation) --- */
-      const base = L.baseDepth(x, y);
-      let d = base, k = C_WATER;
-      const ds = (x - shore) * 0.105;
-      if (ds < d) { d = ds; k = ds < 0 ? C_DRY : C_WATER; }
-      if (x < shore - 16) { d = ds; k = C_VEG; }
-      const rd = reef - x;
-      if (rd < 26) {
-        if (rd <= -8) { d = 40; k = C_OCEAN; }
-        else {
-          const dr = rd >= 0 ? 0.22 + Math.pow(rd / 26, 0.85) * (base - 0.22) : 0.22 + (-rd) * 0.03;
-          if (dr < d) { d = dr; k = dr < 2.6 ? C_REEF : C_WATER; }
-        }
-      }
-      if (shapes && k !== C_OCEAN) for (let s = 0; s < shapes.length; s++) {
-        const p = shapes[s], dx = x - p.x, dy = y - p.y, q = dx * dx + dy * dy;
-        if (q >= p.rout2) continue;
-        const rr = shapeR(p, dx, dy);
-        if (q >= rr * rr) continue;
-        const dp = p.peak + (base - p.peak) * smoothstep(Math.pow(Math.sqrt(q) / rr, p.sand ? 1.4 : 1.5));
-        if (dp < d) { d = dp; k = p.sand ? C_WATER : C_CORAL; }
-      }
+      /* --- sondage monde (couloir ou archipel), K_* -> C_* --- */
+      const r = probe(x, y);
+      const d = r.d, k = K2C[r.k];
       dep[id] = d; cls[id] = k;
 
       /* --- couleur --- */
-      let col, n = hash2(i, j);
+      let col, n = hash2(gi, gj);
       if (k === C_OCEAN) {
         const sw = Math.sin(y * 0.055 + x * 0.02) > 0.25 ? 1 : 0;
         col = sw ? P.ocean : P.oceanDk;
@@ -85,7 +76,7 @@ function bakeTerrain() {
         const m = 1.2 * Math.sin(x * 0.16 + y * 0.09 + 1.3)
           + 0.9 * Math.sin(y * 0.21 - x * 0.13)
           + 0.7 * Math.sin(x * 0.44 + y * 0.38)
-          + (hash2(i >> 1, j >> 1) - 0.5) * 1.5;
+          + (hash2(gi >> 1, gj >> 1) - 0.5) * 1.5;
         col = m > 0.85 ? P.vegLt : m < -0.75 ? P.vegDk : P.veg;
         if (n > 0.95) col = mixRGB(col, P.vegLt, 0.75);
       } else if (d < 0) {
@@ -101,20 +92,20 @@ function bakeTerrain() {
         else if (n < 0.06) col = mixRGB(col, P.line, 0.06);
       }
 
-      const o = id * 4;
-      dw[o] = col[0]; dw[o + 1] = col[1]; dw[o + 2] = col[2]; dw[o + 3] = 255;
-      if (d < 0.02) {                                // couche émergée
-        dl[o] = col[0]; dl[o + 1] = col[1]; dl[o + 2] = col[2]; dl[o + 3] = 255;
+      if (i >= 1 && i <= gw && j >= 1 && j <= gh) {
+        const o = ((j - 1) * gw + (i - 1)) * 4;
+        dw[o] = col[0]; dw[o + 1] = col[1]; dw[o + 2] = col[2]; dw[o + 3] = 255;
+        if (d < 0.02) {                                // couche émergée
+          dl[o] = col[0]; dl[o + 1] = col[1]; dl[o + 2] = col[2]; dl[o + 3] = 255;
+        }
       }
     }
   }
 
   /* ------------- passe 2 : liserés + halo clair au bord ---------------- */
-  const LN = P.line, sil = new Uint8Array(w * h);
-  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-    const id = j * w + i;
-    if (dep[id] < 0.02) sil[id] = 1;
-  }
+  const LN = P.line;
+  for (let j = 0; j < H2; j++) for (let i = 0; i < W2; i++)
+    if (dep[hid(i, j)] < 0.02) sil[hid(i, j)] = 1;
   /* 1 = franc (terre, récif), 2 = doux (sable/végétation),
      3 = corail immergé : liseré chaud, présent mais pas noir            */
   const isEdge = (id, nid) => {
@@ -126,45 +117,53 @@ function bakeTerrain() {
     return 1;
   };
   const CORLN = mixRGB(P.line, P.coralDk, 0.55);
-  const paint = (o, col, a) => {
+  const paint = (i, j, col, a) => {
+    const o = ((j - 1) * gw + (i - 1)) * 4;
     dw[o] = lerp(dw[o], col[0], a); dw[o + 1] = lerp(dw[o + 1], col[1], a); dw[o + 2] = lerp(dw[o + 2], col[2], a);
     if (dl[o + 3]) { dl[o] = dw[o]; dl[o + 1] = dw[o + 1]; dl[o + 2] = dw[o + 2]; }
   };
-  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-    const id = j * w + i;
-    let e = 0;
-    if (i + 1 < w) e = Math.max(e, isEdge(id, id + 1));
-    if (j + 1 < h) e = Math.max(e, isEdge(id, id + w));
-    if (i > 0) e = Math.max(e, isEdge(id, id - 1));
-    if (j > 0) e = Math.max(e, isEdge(id, id - w));
-    if (e === 1) paint(id * 4, LN, 0.70);
-    else if (e === 2) paint(id * 4, LN, 0.22);
-    else if (e === 3) paint(id * 4, CORLN, 0.42);
+  for (let j = 1; j <= gh; j++) for (let i = 1; i <= gw; i++) {
+    const id = hid(i, j);
+    const e = Math.max(isEdge(id, hid(i + 1, j)), isEdge(id, hid(i, j + 1)),
+      isEdge(id, hid(i - 1, j)), isEdge(id, hid(i, j - 1)));
+    if (e === 1) paint(i, j, LN, 0.70);
+    else if (e === 2) paint(i, j, LN, 0.22);
+    else if (e === 3) paint(i, j, CORLN, 0.42);
   }
   // frange d'eau claire autour du sec (effet « ça mouille »)
-  for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) {
-    const id = j * w + i;
+  // comme la cuisson globale : on ne touche pas aux texels du bord du monde
+  for (let j = 1; j <= gh; j++) for (let i = 1; i <= gw; i++) {
+    const gi = gx0 - 1 + i, gj = gy0 - 1 + j;
+    if (gi === 0 || gi >= tw - 1 || gj === 0 || gj >= th - 1) continue;
+    const id = hid(i, j);
     if (sil[id] || dep[id] > 2.2 || cls[id] === C_OCEAN) continue;
-    if (sil[id - 1] || sil[id + 1] || sil[id - w] || sil[id + w]) paint(id * 4, P.foam, 0.16);
+    if (sil[hid(i - 1, j)] || sil[hid(i + 1, j)] || sil[hid(i, j - 1)] || sil[hid(i, j + 1)])
+      paint(i, j, P.foam, 0.16);
   }
 
   wat.g.putImageData(iw, 0, 0);
   lnd.g.putImageData(il, 0, 0);
 
   /* ------------- passe 3 : ombre portée de ce qui dépasse -------------- */
-  const ish = shd.g.createImageData(w, h), dsh = ish.data;
-  for (let id = 0; id < w * h; id++) {
-    if (!sil[id]) continue;
-    const o = id * 4;
+  const ish = shd.g.createImageData(gw, gh), dsh = ish.data;
+  for (let j = 1; j <= gh; j++) for (let i = 1; i <= gw; i++) {
+    if (!sil[hid(i, j)]) continue;
+    const o = ((j - 1) * gw + (i - 1)) * 4;
     dsh[o] = 10; dsh[o + 1] = 52; dsh[o + 2] = 72; dsh[o + 3] = 96;
   }
   shd.g.putImageData(ish, 0, 0);
 
   /* ------------- passe 4 : détails peints par-dessus ------------------- */
-  paintCoralDetail(wat.g, lnd.g);
-  paintDecor(lnd.g, shd.g);
+  const VR = { x0: gx0, y0: gy0, x1: gx0 + gw, y1: gy0 + gh };
+  for (const g of [wat.g, lnd.g, shd.g]) {
+    g.save(); g.translate(-gx0, -gy0);
+    g.beginPath(); g.rect(0, 0, gw, gh); g.clip();
+  }
+  paintCoralDetail(wat.g, lnd.g, VR);
+  paintDecor(lnd.g, shd.g, VR);
+  for (const g of [wat.g, lnd.g, shd.g]) g.restore();
 
-  TER.water = wat.c; TER.land = lnd.c; TER.shade = shd.c;
+  return { water: wat.c, land: lnd.c, shade: shd.c };
 }
 
 /* contour lobé d'une forme, en coordonnées texel */
@@ -181,10 +180,11 @@ function lobePath(g, p, scale) {
 }
 
 /* ---- lobes de corail : reliefs, mouchetis, facettes cell-shading ------ */
-function paintCoralDetail(gw, gl) {
+function paintCoralDetail(gw, gl, VR) {
   const T = CFG.TPM;
   for (const p of L.pat) {
     const cx = tX(p.x), cy = tY(p.y), R = p.r * T;
+    if (VR && (cx + R < VR.x0 || cx - R > VR.x1 || cy + R < VR.y0 || cy - R > VR.y1)) continue;
     // mouchetis dans l'eau, à l'intérieur de la patate
     gw.save();
     lobePath(gw, p, 0.99); gw.clip();
@@ -229,12 +229,14 @@ function paintCoralDetail(gw, gl) {
 }
 
 /* ---------------- cocotiers, cailloux, farés (vue de dessus) ----------- */
-function paintDecor(gl, gs) {
+function paintDecor(gl, gs, VR) {
   const T = CFG.TPM, LW = Math.max(1, T * 0.55);
+  const hors = (x, y, m) => VR && (x + m < VR.x0 || x - m > VR.x1 || y + m < VR.y0 || y - m > VR.y1);
 
   /* cailloux : facettes irrégulières, deux tons, comme taillées */
   for (const r of L.rocks) {
     const x = tX(r.x), y = tY(r.y), R = r.r * T;
+    if (hors(x, y, R + T * 2)) continue;
     const face = [];
     for (let i = 0; i < 7; i++) {
       const a = i / 7 * TAU + r.ph;
@@ -260,6 +262,7 @@ function paintDecor(gl, gs) {
 
   for (const hut of L.huts) {
     const x = tX(hut.x), y = tY(hut.y), s = 5.2 * T;
+    if (hors(x, y, s / 2 + T * 2)) continue;
     gs.fillStyle = "rgba(10,52,72,0.42)";
     gs.save(); gs.translate(x + T * 1.6, y + T * 2); gs.rotate(hut.a);
     gs.fillRect(-s / 2, -s / 2, s, s); gs.restore();
@@ -278,6 +281,7 @@ function paintDecor(gl, gs) {
 
   for (const p of L.palms) {
     const x = tX(p.x), y = tY(p.y), R = p.r * T;
+    if (hors(x, y, R * 1.2 + T * 2)) continue;
     const lx = Math.cos(p.lean) * R * 0.28, ly = Math.sin(p.lean) * R * 0.28;
     // ombre de la couronne, décalée vers le bas-droite
     gs.fillStyle = "rgba(10,52,72,0.4)";

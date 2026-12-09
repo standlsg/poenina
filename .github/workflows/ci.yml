@@ -1,0 +1,23 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # 1. syntaxe de tous les fichiers du jeu
+      - name: node --check
+        run: for f in js/*.js; do node --check "$f" || exit 1; done
+      # 2. tests unitaires (génération, sondage, monde) + golden anti-régression
+      - name: tests unitaires
+        run: node --test test/level.test.js test/world.test.js test/terrain.test.js test/archipelago.test.js
+      # 3. test de fumée headless : le jeu démarre et tourne quelques frames
+      - name: smoke test
+        run: node test/smoke.js
