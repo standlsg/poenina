@@ -218,7 +218,16 @@ window.addEventListener("blur", () => { for (const k in Input) Input[k] = 0; });
 window.addEventListener("wheel", (e) => {
   if (Game.state !== "play" && Game.state !== "pause" && Game.state !== "map" && Game.state !== "explore") return;
   const f = e.deltaY > 0 ? 1 / 1.18 : 1.18;
-  CFG.K = clamp(CFG.K * f, 1.2, 4.2);
+  const K0 = CFG.K, K1 = clamp(CFG.K * f, 1.2, 4.2);
+  if (K1 === K0) return;
+  /* zoom centré sur le pointeur : le point du monde sous la souris reste
+     fixe à l'écran (comportement standard d'une carte)                     */
+  const r = cv.getBoundingClientRect();
+  const mx = (e.clientX - r.left) * (W / r.width), my = (e.clientY - r.top) * (H / r.height);
+  const wx = cam.x + (mx - W / 2) / K0, wy = cam.y - (my - H / 2) / K0;
+  CFG.K = K1;
+  cam.x = wx - (mx - W / 2) / K1;
+  cam.y = wy + (my - H / 2) / K1;
 }, { passive: true });
 /* double-clic sur la minimap -> grande carte (dblclick est fiable partout,
    e.detail sur pointerdown ne l'est pas sur tous les navigateurs) */

@@ -25,14 +25,16 @@ function mkCtx(canvas) {
   });
 }
 function mkCanvas() {
-  const c = { width: 300, height: 150, style: {}, addEventListener() { }, remove() { } };
+  const c = { width: 300, height: 150, style: {}, addEventListener() { }, remove() { },
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 800 }) };
   c.getContext = () => mkCtx(c);
   return c;
 }
 const mainCv = mkCanvas();
 globalThis.window = globalThis;
 globalThis.innerWidth = 1280; globalThis.innerHeight = 800;
-globalThis.addEventListener = () => { };
+const winHandlers = {};
+globalThis.addEventListener = (type, cb) => { (winHandlers[type] = winHandlers[type] || []).push(cb); };
 globalThis.localStorage = { getItem: () => null, setItem() { } };
 globalThis.document = {
   getElementById: id => id === "cv" ? mainCv : { remove() { } },
@@ -71,8 +73,8 @@ frames(5);                                              // écran titre
 const boot = globalThis.__poenina.check();
 assert(boot.ok && boot.path && boot.islands > 0, "boot invalide: " + JSON.stringify(boot));
 
-vm.runInThisContext("globalThis.__t = { Game, L, B, World, Input, cam };");
-const { Game, L, B, World, Input, cam } = globalThis.__t;
+vm.runInThisContext("globalThis.__t = { Game, L, B, World, Input, cam, CFG };");
+const { Game, L, B, World, Input, cam, CFG } = globalThis.__t;
 
 Game.confirm(); frames(3);                             // titre -> chargement
 Game.confirm(); frames(40);                             // brief -> play
@@ -101,6 +103,19 @@ assert(cam.y > cy0 && cam.x > cx0, "les flèches déplacent la caméra en explor
 Input.up = 0; Input.right = 0;
 cam.x = L.bx1 + 500; cam.y = L.by1 + 500; frames(5);
 assert(cam.x <= L.bx1 + 80 && cam.y <= L.by1 + 80, "caméra bornée aux limites du monde");
+/* zoom à la molette en explore : avant = zoom in, arrière = zoom out,
+   centré sur le pointeur (hors centre -> la caméra se décale) */
+const wheel = winHandlers.wheel[0];
+const K0 = CFG.K, camX0 = cam.x;
+wheel({ deltaY: -120, clientX: 100, clientY: 400 });
+assert(CFG.K > K0, "wheel avant zoome (K=" + CFG.K + " <= " + K0 + ")");
+assert(cam.x !== camX0, "zoom centré sur le pointeur : la caméra se décale");
+wheel({ deltaY: 120, clientX: 100, clientY: 400 });
+assert(Math.abs(CFG.K - K0) < 1e-9, "wheel arrière revient au zoom initial");
+for (let i = 0; i < 60; i++) wheel({ deltaY: -120, clientX: 640, clientY: 400 });
+assert(CFG.K <= 4.2 + 1e-9, "zoom borné au max 4.2, K=" + CFG.K);
+for (let i = 0; i < 80; i++) wheel({ deltaY: 120, clientX: 640, clientY: 400 });
+assert(CFG.K >= 1.2 - 1e-9, "zoom borné au min 1.2, K=" + CFG.K);
 
 /* retour au jeu couloir : la grande carte s'ouvre toujours depuis le play */
 Game.goLevel(1); frames(3);
