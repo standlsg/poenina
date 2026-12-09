@@ -75,10 +75,11 @@ test("vent : direction monde valide, anémomètre crédible", () => {
 
 test("soleil en balancier : 0 -> 1 -> 0 -> 1, niveau nocturne toujours sombre", () => {
   const sc = G.sunCycle, dl = 300;
-  assert.ok(Math.abs(sc(0, dl, false) - 0) < 1e-9);
-  assert.ok(Math.abs(sc(dl / 2, dl, false) - 1) < 1e-9, "nuit noire à mi-cycle");
-  assert.ok(Math.abs(sc(dl, dl, false) - 0) < 1e-9, "retour au jour");
+  assert.ok(Math.abs(sc(0, dl, false) - 0) < 1e-9, "jour à t=0");
+  assert.ok(Math.abs(sc(dl / 2, dl, false) - 0.5) < 1e-9, "mi-montée");
+  assert.ok(Math.abs(sc(dl, dl, false) - 1) < 1e-9, "nuit noire à t=dayLength");
   assert.ok(Math.abs(sc(dl * 1.5, dl, false) - 0.5) < 1e-9, "descente douce");
+  assert.ok(Math.abs(sc(dl * 2, dl, false) - 0) < 1e-9, "retour au jour après un cycle");
   assert.ok(sc(0, dl, true) >= 0.96 - 1e-9, "niveau nocturne démarre sombre");
   assert.ok(sc(dl * 10, dl, true) >= 0.96 - 1e-9, "niveau nocturne jamais clair");
 });
