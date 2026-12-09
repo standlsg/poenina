@@ -154,25 +154,8 @@ function drawEddies(t) {
     ctx.stroke();
   }
 }
-function drawWindRipples(t) {
-  const wdx = -Math.cos(L.windFrom), wdy = -Math.sin(L.windFrom);
-  // tempête : le lagon entier est ridé — crêtes serrées, longues, plus blanches
-  const stormy = !!L.storm;
-  ctx.strokeStyle = rgba(P.foam, stormy ? 0.26 : 0.13); ctx.lineWidth = 1;
-  ctx.beginPath();
-  const step = stormy ? 7 : 13, n = stormy ? 0.05 : 0.5;
-  const i0 = Math.floor((cam.x - W / CFG.K / 2) / step) - 1, i1 = Math.ceil((cam.x + W / CFG.K / 2) / step) + 1;
-  const j0 = Math.floor((cam.y - H / CFG.K / 2) / step) - 1, j1 = Math.ceil((cam.y + H / CFG.K / 2) / step) + 1;
-  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-    const bx = i * step + ((j & 1) ? step * 0.5 : 0) + Math.sin(j * 1.7) * 2;
-    const by = j * step + Math.sin(i * 2.1) * 2;
-    if (Math.sin(bx * 0.27 + by * 0.19 + t * 1.3) < n) continue;
-    const rl = stormy ? 5.4 : 3.6;
-    ctx.moveTo(sX(bx), sY(by));
-    ctx.lineTo(sX(bx + wdx * rl), sY(by + wdy * rl));
-  }
-  ctx.stroke();
-}
+/* Les hachures de vent sur grille régulière (drawWindRipples) ont été
+   retirées : elles dessinaient un quadrillage régulier sur l'eau.        */
 function drawSparkles(t) {
   ctx.fillStyle = rgba(P.foam, 0.75);
   const step = 9;
@@ -1634,7 +1617,6 @@ function drawWorld(t) {
   blitTiles("water", 0, 0);
   drawCaustics(t);
   drawCurrents(t);
-  drawWindRipples(t);
   drawSparkles(t);
   drawFauna(t);
   drawCrabs(t);

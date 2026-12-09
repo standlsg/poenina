@@ -262,13 +262,13 @@ function drawHUD(t) {
   txt("SONDE", dx + 6, by + 12, 7, UI.dim);
   const cl = clamp(B.clearance / 5, 0, 1);
   const col = B.clearance < CFG.SCRAPE ? "rgb(248,110,98)" : B.clearance < 1.6 ? "rgb(248,200,104)" : "rgb(126,224,180)";
-  txt((B.clearance > 8 ? "> 8.0" : B.clearance.toFixed(1)) + " M", dx + 6, by + 32, 15, col);
-  bar(dx + 6, by + 38, dw - 12, 7, cl, col, B.clearance < CFG.SCRAPE);
-  txt("tirant d'eau 1.15 m", dx + 6, by + 48, 6, UI.dim);
+  txt((B.clearance > 8 ? "> 8.0" : B.clearance.toFixed(1)) + " M", dx + 6, by + 28, 15, col);
+  bar(dx + 6, by + 33, dw - 12, 6, cl, col, B.clearance < CFG.SCRAPE);
+  txt("tirant d'eau " + CFG.DRAFT + " m", dx + 6, by + 45, 6, UI.dim);
   if (B.inAnch)
     txt(B.anchored ? KB.anchor + " pour remonter l'ancre"
       : "maintenez " + KB.anchor + " pour jeter l'ancre",
-      dx + 6, by + 57, 6, UI.gold);
+      dx + 6, by + 55, 6, UI.gold);
 
   /* --- état de la coque : trois chances --- */
   const hxp = dx + dw + 8, hwp = 64;

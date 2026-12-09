@@ -51,7 +51,7 @@ const mixRGB = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2]
 const CFG = {
   K: 4.2,           // pixels internes par mètre
   TPM: 2.1,         // texels par mètre dans le tampon de terrain (= K/2, blit x2)
-  DRAFT: 1.15,      // tirant d'eau du catamaran
+  DRAFT: 0.8,       // tirant d'eau d'un catamaran de lagon
   PATATE: 3.2,      // seuil de collision corail : beaucoup plus strict que le
                     // tirant d'eau, pour coller a la taille visible des patates
                     // (la coque y accroche de loin, pas seulement au contact du fond)
@@ -108,7 +108,7 @@ const P = {
    la bande mais la TEINTE CHAUDE du corail (voir terrain.js).              */
 const BANDS = [
   { d: 0.80, c: P.wet },
-  { d: 1.60, c: P.shalLt },   // 1.15 m (tirant d'eau) tombe au milieu : subtil
+  { d: 1.60, c: P.shalLt },   // 0.8 m (tirant d'eau) tombe au milieu : subtil
   { d: 2.60, c: P.shal },
   { d: 4.00, c: P.light },
   { d: 6.00, c: P.midLt },

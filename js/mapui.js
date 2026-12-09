@@ -82,14 +82,17 @@ const MapUI = {
     ctx.fillStyle = "rgba(230,240,250,0.85)";
     for (const f of L.fauna) if (f.kind === "baleine")
       ctx.fillRect(ox + this.mx(f.x) * s - 1, oy + this.my(f.y) * s - 1, 2, 2);
-    // catamaran : point mint pulsant + cap
+    // catamaran : point ROUGE pulsant + cap (bien visible sur le parchemin)
     const bx = ox + this.mx(B.x) * s, by = oy + this.my(B.y) * s;
     const pulse = 2.4 + Math.sin(t * 4) * 0.9;
-    ctx.fillStyle = "rgba(80,255,190,0.35)";
+    ctx.fillStyle = "rgba(230,40,30,0.35)";
     ctx.beginPath(); ctx.arc(bx, by, pulse + 2.5, 0, TAU); ctx.fill();
-    ctx.fillStyle = "rgb(120,255,200)";
+    ctx.fillStyle = "rgb(235,45,35)";
     ctx.beginPath(); ctx.arc(bx, by, pulse * 0.55, 0, TAU); ctx.fill();
-    ctx.strokeStyle = "rgb(120,255,200)"; ctx.lineWidth = 1.4;
+    ctx.strokeStyle = "rgba(60,42,20,0.9)";
+    ctx.lineWidth = 0.8;
+    ctx.beginPath(); ctx.arc(bx, by, pulse * 0.55, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = "rgb(235,45,35)"; ctx.lineWidth = 1.4;
     ctx.beginPath(); ctx.moveTo(bx, by);
     ctx.lineTo(bx + Math.cos(B.h) * 9, by - Math.sin(B.h) * 9); ctx.stroke();
     // titre + nord + aide

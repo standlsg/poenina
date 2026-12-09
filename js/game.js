@@ -205,6 +205,13 @@ function onKey(e, down) {
 window.addEventListener("keydown", e => onKey(e, true));
 window.addEventListener("keyup", e => onKey(e, false));
 window.addEventListener("blur", () => { for (const k in Input) Input[k] = 0; });
+/* zoom à la molette : on peut se rapprocher du cata (K max = niveaux couloir)
+   ou s'éloigner pour voir plus de la grande carte (niveau 0) */
+window.addEventListener("wheel", (e) => {
+  if (Game.state !== "play" && Game.state !== "pause" && Game.state !== "map") return;
+  const f = e.deltaY > 0 ? 1 / 1.18 : 1.18;
+  CFG.K = clamp(CFG.K * f, 1.2, 4.2);
+}, { passive: true });
 /* double-clic sur la minimap -> grande carte (dblclick est fiable partout,
    e.detail sur pointerdown ne l'est pas sur tous les navigateurs) */
 function openMapIfOnMinimap(clientX, clientY) {

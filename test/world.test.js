@@ -44,6 +44,10 @@ test("les formes ont des coordonnées monde cohérentes avec le local", () => {
   }
 });
 
+test("tirant d'eau d'un catamaran de lagon = 0.8 m", () => {
+  assert.strictEqual(G.CFG.DRAFT, 0.8);
+});
+
 test("tuiles : taille entière en texels (alignement pixel), bornes monde valides", () => {
   assert.ok(Number.isInteger(World.TILE_TEX), "TILE_TEX entier pour un rendu net");
   for (let n = 1; n <= 7; n++) {
