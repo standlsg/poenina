@@ -9,7 +9,7 @@
 
 const World = {
   TILE_M: 120,                 // mètres par tuile (120 * TPM = 252 texels, entier)
-  MAX_TILES: 24,               // cache LRU autour de la caméra (zoom arrière = plus de tuiles visibles)
+  MAX_TILES: 48,               // cache LRU autour de la caméra (zoom arrière = plus de tuiles visibles)
   tiles: new Map(),            // "tx,ty" -> { water, land, shade }
   islands: [],                 // îles nommées (carte papier, missions, lore)
   ISLAND_R: 900,               // rayon de l'île principale (les 7 niveaux y vivent)
@@ -124,14 +124,26 @@ const World = {
     if (u1 <= u0 || v1 <= v0) return;
     const tx0 = Math.floor(u0 / TS), tx1 = Math.floor((u1 - 1) / TS);
     const ty0 = Math.floor(v0 / TS), ty1 = Math.floor((v1 - 1) / TS);
+    const keep = new Set();
     for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
       const k = tx + "," + ty;
+      keep.add(k);
       let t = this.tiles.get(k);
       if (!t) { t = bakeTile(tx, ty); this.tiles.set(k, t); }
       else { this.tiles.delete(k); this.tiles.set(k, t); }   // refresh LRU
     }
-    while (this.tiles.size > this.MAX_TILES)
-      this.tiles.delete(this.tiles.keys().next().value);
+    /* On n'évince JAMAIS une tuile visible : sinon, en zoom arrière (niveau 0),
+       la vue couvre plus de MAX_TILES tuiles et les tuiles visibles manquantes
+       apparaissaient comme des rectangles noirs à bords droits sur la grille
+       du monde (le "quadrillage" qui cintille). Si tout le cache est visible,
+       on le garde en entier.                                                */
+    while (this.tiles.size > this.MAX_TILES) {
+      let evicted = false;
+      for (const k of this.tiles.keys()) {
+        if (!keep.has(k)) { this.tiles.delete(k); evicted = true; break; }
+      }
+      if (!evicted) break;
+    }
   }
 };
 

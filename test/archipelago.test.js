@@ -57,6 +57,30 @@ test("épaves et baleines présentes, carte papier cuisson OK", () => {
   assert.ok(G.MapUI.img && G.MapUI.mw > 100 && G.MapUI.mh > 100, "image de la grande carte cuite");
 });
 
+test("cache de tuiles : aucune tuile visible n'est jamais évincée (anti-quadrillage noir)", () => {
+  G.buildLevel(0, 0);
+  G.CFG.K = 1.2;                       // zoom arrière max du niveau 0
+  const W = 872, H = 365;              // plein écran typique
+  const cam = { x: L.start.x, y: L.start.y };
+  const savedMax = World.MAX_TILES;
+  World.MAX_TILES = 10;                // volontairement trop petit
+  World.reset();
+  World.ensure(cam.x, cam.y, W, H);
+  const TS = World.TILE_TEX, T = G.CFG.TPM;
+  const x0 = cam.x - W / G.CFG.K / 2 - 12, x1 = cam.x + W / G.CFG.K / 2 + 12;
+  const y0 = cam.y - H / G.CFG.K / 2 - 12, y1 = cam.y + H / G.CFG.K / 2 + 12;
+  const tx0 = Math.floor((x0 - L.bx0) * T / TS), tx1 = Math.floor((x1 - L.bx0) * T / TS);
+  const ty0 = Math.floor((L.by1 - y1) * T / TS), ty1 = Math.floor((L.by1 - y0) * T / TS);
+  let visible = 0, missing = 0;
+  for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
+    visible++;
+    if (!World.tiles.has(tx + "," + ty)) missing++;
+  }
+  World.MAX_TILES = savedMax;
+  assert.ok(visible > 10, "le test doit couvrir plus que MAX_TILES (visible=" + visible + ")");
+  assert.strictEqual(missing, 0, "tuiles visibles manquantes = rectangles noirs");
+});
+
 test("retour aux niveaux couloir : mode corridor, zoom restauré", () => {
   G.buildLevel(0, 0);
   G.buildLevel(3, 0);
