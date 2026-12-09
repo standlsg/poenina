@@ -156,21 +156,9 @@ function drawEddies(t) {
 }
 /* Les hachures de vent sur grille régulière (drawWindRipples) ont été
    retirées : elles dessinaient un quadrillage régulier sur l'eau.        */
-function drawSparkles(t) {
-  ctx.fillStyle = rgba(P.foam, 0.75);
-  const step = 9;
-  const i0 = Math.floor((cam.x - W / CFG.K / 2) / step), i1 = Math.ceil((cam.x + W / CFG.K / 2) / step);
-  const j0 = Math.floor((cam.y - H / CFG.K / 2) / step), j1 = Math.ceil((cam.y + H / CFG.K / 2) / step);
-  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-    const n = hash2(i, j);
-    if (n < 0.955) continue;
-    const tw = Math.sin(t * 2.6 + n * 40);
-    if (tw < 0.86) continue;
-    const x = i * step + n * step, y = j * step + hash2(j, i) * step;
-    ctx.fillRect(Math.round(sX(x)), Math.round(sY(y)), 2, 2);
-  }
-}
-
+/* drawSparkles supprimé : ses points 2x2 posés sur une grille monde régulière
+   de 9 m et animés (sin) formaient un quadrillage qui cintille, surtout de
+   nuit où la couche d'obscurité les rend noirs.                              */
 
 /* ------------------------------ écume ---------------------------------- */
 /* Plage de s visible à l'écran, en coordonnées LOCALES du chenal */
@@ -1617,7 +1605,6 @@ function drawWorld(t) {
   blitTiles("water", 0, 0);
   drawCaustics(t);
   drawCurrents(t);
-  drawSparkles(t);
   drawFauna(t);
   drawCrabs(t);
   blitTiles("shade", 4, 5);
